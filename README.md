@@ -2,11 +2,12 @@
   <img src="app/assets/logo.png" width="120" alt="ZYOON">
 </p>
 
-<h1 align="center">ZYOON Free Optimizer</h1>
+<h1 align="center">Zyon Optimizer <sub><sup>(ZYOON Free Optimizer)</sup></sub></h1>
 
 <p align="center">
   <b>100% free · no ads · no sign-up · open source</b><br>
-  <sub>Roman Urdu neeche, English version further down.</sub>
+  <sub>Roman Urdu neeche, English version further down.<br>
+  Kaam kaise hota hai (code ke sath): <a href="docs/KAAM-KA-TAREEQA.md"><b>docs/KAAM-KA-TAREEQA.md</b></a></sub>
 </p>
 
 ---
@@ -33,17 +34,26 @@ phir bhi chalega, sirf *Limited mode* mein (us waqt sidebar mein peela chip
 dikhega, us par click karke elevate kar sakte hain).
 
 ### Kya kya karta hai?
-- **One-click boost** — temp files, Windows update cache, delivery optimization,
-  thumbnails, recycle bin, crash dumps, browser cache saaf + DNS flush + memory trim.
-- **Cleaner** — har cheez alag se chun kar saaf karein, pehle size bata deta hai.
-- **Booster** — memory trim, DNS flush, power plan (Balanced / High performance),
-  startup apps ka count aur shortcut.
-- **Tweaks** — telemetry band, hibernation band (kai GB free), visual effects
-  performance mode par. **Har tweak reversible hai.**
-- **Repair** — `SFC /scannow` + `DISM /RestoreHealth`, aur system drive optimize
-  (SSD par TRIM, HDD par defrag).
-- **Live meters** — CPU, RAM aur disk ka live graph, system health ring.
-- **Do zubaan** — English aur Roman Urdu (sidebar ke neeche switch).
+UI original Zyon Optimizer jaisi hai: left icon rail, upar tabs, particle sphere aur
+"sab kuch check karo" wala AI-style flow.
+
+- **Smart tab** — bara button *Analyze my PC*. 6 cheezein check hoti hain (System,
+  Processor, Memory, Storage, Graphics card, Processes and services), ring par
+  nodes bharte hain aur right side "found on your PC" cards (Windows build, CPU,
+  RAM + MHz, SSD/HDD + size, GPU) real data se bhartay hain.
+- **Results** — jo behtar ho sakta hai list ban jati hai (junk files, busy RAM,
+  purana DNS cache, telemetry, hibernation, power plan) — tick karein aur
+  *Optimize now*. Pehle **restore point** banta hai, phir kaam hota hai.
+- **Performance** — live CPU/RAM/disk bars + sparkline, memory trim, power plan,
+  startup apps.
+- **Network** — adapter / IPv4 / gateway / DNS / link speed, DNS flush,
+  latency test.
+- **Privacy** — telemetry & diagnostics off, advertising ID off.
+- **Optional** — hibernation file (kai GB), visual effects for speed,
+  delivery-optimization cache, prefetch.
+- **What changed** — har tabdeeli ki list + **Undo** button.
+- **Ask Zyon…** box — Ctrl+K se search: "clean", "memory", "dns" likh kar seedha action.
+- **Do zubaan** — English aur Roman Urdu (har text translated).
 
 ### Mehfooz?
 Haan. App sirf woh files hataata hai jo Windows khud dobara bana leta hai
@@ -87,15 +97,15 @@ Say yes for the deepest clean; if you say no, the app still runs in
 *limited mode* and the sidebar chip lets you elevate later.
 
 ### Features
-| Area | What it does |
+| Tab | What it does |
 |---|---|
-| One-click boost | temp + update cache + delivery optimization + thumbnails + recycle bin + crash dumps + browser cache + DNS flush + memory trim |
-| Cleaner | pick individual cleaners, sizes are measured before anything is deleted |
-| Booster | memory trim, DNS flush, power plan, startup app count + shortcuts |
-| Tweaks | telemetry off, hibernation off, visual effects for performance — all reversible |
-| Repair | `SFC /scannow`, `DISM /RestoreHealth`, system drive TRIM/defrag |
-| Live meters | CPU / RAM / disk bars with a live sparkline and a health ring |
-| Languages | English + Roman Urdu, switchable in the sidebar |
+| Smart | One-click analysis of 6 areas (system, CPU, memory, storage, GPU, processes) with an animated ring, then a results list and *Optimize now* (which creates a restore point first) |
+| Performance | Live CPU / RAM / disk bars + sparkline, memory trim, power plan, startup app count |
+| Network | Adapter, IPv4, gateway, DNS, link speed, DNS cache flush, latency test |
+| Privacy | Telemetry & diagnostics off, advertising ID off - both reversible |
+| Optional | Hibernation file, visual effects for speed, delivery-optimization cache, prefetch |
+| What changed | History of every change with a one-click Undo |
+| Everywhere | English + Roman Urdu, `Ctrl+K` command box, admin elevation, no console windows |
 
 ### Is it safe?
 Only files Windows rebuilds by itself are removed (thumbnails, prefetch,
@@ -129,39 +139,50 @@ by `build-exe.sh`.
 ## Project layout
 
 ```
-ZyoonFreeOptimizer.bat      portable launcher (double click, no EXE)
+ZyonFreeOptimizer.bat       portable launcher (double click, no EXE)
 build-exe.sh / .bat         rebuild the EXE (Linux/CI or Windows)
 release/
   ZyoonFreeOptimizer.exe    ready-to-run build (GUI subsystem, admin manifest)
 app/
-  ZyoonOptimizer.hta        window, layout, copy (HTA = HTML Application host)
-  ui/theme.css              dark neon glass theme + all animations
-  ui/app.js                 UI logic, i18n (EN + Roman Urdu), progress reader
-  lib/actions.ps1           the actual cleaning/boosting engine
-  lib/stats.ps1             full system report (sizes, hardware, state)
+  ZyoonOptimizer.hta        rail + tabs + the three Smart stages (HTML)
+  ui/theme.css              monochrome studio theme + every animation (CSS)
+  ui/app.js                 view state machine, particle sphere, analysis flow,
+                            findings, history/undo, i18n (EN + Roman Urdu)
+  lib/actions.ps1           the engine: clean / trim / flush / tweaks / repair
+  lib/stats.ps1             full system report (hardware, junk sizes, network)
   lib/live.ps1              lightweight 2-second live meter
   assets/logo*.png          brand marks used inside the app
   assets/zyoon.ico          multi-size Windows icon (EXE + window)
 launcher/
-  launcher.c                native launcher: unpacks app/ to %LOCALAPPDATA% and starts it
+  launcher.c                native launcher: unpacks app/ to %LOCALAPPDATA%, starts it
   app.manifest              requireAdministrator + DPI aware
   app.rc                    icon, version info, manifest resources
 tools/
   gen_icon.py               draws the logo and the .ico (pure python, no deps)
   gen_payload.py            turns app/ into launcher/payload.h
+  smoke-test.js             runs app.js against a fake DOM and clicks everything
+  check_ps.py               parses every PowerShell script (tree-sitter)
+docs/
+  KAAM-KA-TAREEQA.md        full "how everything works" guide (Roman Urdu)
 .github/workflows/build.yml builds the EXE on every push
 ```
 
 ## How it works
 
-1. `ZyoonFreeOptimizer.exe` (Win32, ~460 KB) unpacks the embedded `app/` files
+1. `ZyoonFreeOptimizer.exe` (Win32, ~466 KB) unpacks the embedded `app/` files
    to `%LOCALAPPDATA%\ZyoonOptimizer` and launches `mshta.exe` on the HTA.
-2. The HTA window is the whole UI: animated theme, icons, live meters.
-3. Button presses spawn `powershell.exe` (hidden) with `lib\actions.ps1`.
-   Progress is streamed through a small UTF-8 text file that the UI polls, so
-   the interface never freezes — even during a 30-minute DISM repair.
-4. `lib\live.ps1` writes a tiny JSON file every 2 seconds for the CPU/RAM/disk
-   meters; `lib\stats.ps1` does the slower full scan every 45 seconds.
+2. The HTA is the whole UI: icon rail, tabs, particle sphere (canvas, 520 dots),
+   analysis animation, results and history.
+3. Buttons spawn `powershell.exe` (hidden) with `lib\actions.ps1`. Progress is
+   streamed through a small UTF-8 text file (`LOG|`, `STEP|`, `PCT|`, `TOTAL|`,
+   `DONE|`) that the UI polls - so the window never freezes, even during a
+   30-minute DISM repair.
+4. `lib\stats.ps1` writes the full hardware/junk report, `lib\live.ps1` writes a
+   tiny JSON every 2 seconds for the meters.
+5. Every change is recorded in `zyoon-history.txt` next to the app with the
+   reverse action, which is what powers the *What changed → Undo* tab.
+
+Read the full walk-through (with code) in [docs/KAAM-KA-TAREEQA.md](docs/KAAM-KA-TAREEQA.md).
 
 ## FAQ
 

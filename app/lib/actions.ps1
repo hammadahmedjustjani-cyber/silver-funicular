@@ -365,6 +365,58 @@ function Invoke-DiskOptimize {
     Step 'disktrim' 'done' ''
 }
 
+
+function New-RestorePoint {
+    Step 'restorepoint' 'run' ''
+    Pct (-1)
+    try {
+        Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
+        Checkpoint-Computer -Description 'ZYOON Free Optimizer' -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop
+        Log 'restore point created'
+    } catch {
+        Log 'restore point skipped (System Protection is off or limit reached)'
+    }
+    Step 'restorepoint' 'done' ''
+}
+
+function Set-AdvertisingId {
+    param([string]$Mode)
+    Step 'adid' 'run' ''
+    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo'
+    try {
+        if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+        $value = 1
+        if ($Mode -eq 'off') { $value = 0 }
+        New-ItemProperty -Path $key -Name 'Enabled' -Value $value -PropertyType DWord -Force | Out-Null
+        Log ('advertising id set to ' + $Mode)
+    } catch { }
+    Step 'adid' 'done' $Mode
+}
+
+function Invoke-PingTest {
+    Step 'ping' 'run' ''
+    try {
+        $results = Test-Connection -ComputerName '1.1.1.1' -Count 4 -ErrorAction SilentlyContinue
+        if ($results) {
+            $sum = 0
+            $count = 0
+            foreach ($r in $results) {
+                if ($null -ne $r.ResponseTime) { $sum += $r.ResponseTime; $count++ }
+            }
+            if ($count -gt 0) {
+                $avg = [int]($sum / $count)
+                Log ('ping average ' + $avg + ' ms')
+                Step 'ping' 'done' ($avg.ToString() + ' ms')
+            } else {
+                Step 'ping' 'done' ''
+            }
+        } else {
+            Log 'no reply from 1.1.1.1'
+            Step 'ping' 'done' ''
+        }
+    } catch { Step 'ping' 'skip' '' }
+}
+
 # --------------------------------------------------------------------------
 # task definitions
 # --------------------------------------------------------------------------
@@ -464,6 +516,15 @@ switch ($act) {
     }
     'diskopt' {
         Invoke-DiskOptimize
+    }
+    'restorepoint' {
+        New-RestorePoint
+    }
+    'adid' {
+        Set-AdvertisingId $argval
+    }
+    'ping' {
+        Invoke-PingTest
     }
     'uninstall' {
         Step 'uninstall' 'run' ''

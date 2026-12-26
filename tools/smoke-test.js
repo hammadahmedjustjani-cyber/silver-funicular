@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /*
- * ZYOON Free Optimizer - static smoke test.
+ * Zyon Optimizer - smoke test.
  *
- * Runs app/ui/app.js inside a tiny fake browser (no dependencies) so that
- * typos, undefined functions and broken handlers are caught on any OS:
+ * Parses the real ZyoonOptimizer.hta into a tiny fake DOM, runs ui/app.js
+ * inside it and clicks through the whole flow (analyze -> results -> optimize,
+ * every tab, every switch). Catches typos, missing ids, missing translations
+ * and broken handlers on any OS - no Windows needed:
  *
  *     node tools/smoke-test.js
- *
- * It does not test PowerShell or the real HTA host - only the UI script.
  */
 
 'use strict';
@@ -17,42 +17,55 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.dirname(__dirname);
-const appJs = path.join(ROOT, 'app', 'ui', 'app.js');
-const hta = fs.readFileSync(path.join(ROOT, 'app', 'ZyoonOptimizer.hta'), 'utf8');
-const source = fs.readFileSync(appJs, 'utf8');
+const HTA_FILE = path.join(ROOT, 'app', 'ZyoonOptimizer.hta');
+const APP_JS = path.join(ROOT, 'app', 'ui', 'app.js');
+
+const htaSource = fs.readFileSync(HTA_FILE, 'utf8');
+const appSource = fs.readFileSync(APP_JS, 'utf8');
 
 const failures = [];
+const shellCalls = [];
 const clicks = [];
 
-/* --------------------------------------------------------------- fake DOM */
+/* ------------------------------------------------------------------ fake dom */
+const VOID_TAGS = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+    'link', 'meta', 'param', 'source', 'track', 'wbr', 'circle', 'path', 'rect'];
+
+let documentRef = null;
+
 function El(tag, attrs) {
-    this.tagName = (tag || 'div').toUpperCase();
+    this.tagName = String(tag || 'div').toUpperCase();
     this.attrs = attrs || {};
-    this.className = this.attrs.class || '';
+    this.className = this.attrs['class'] || '';
     this.id = this.attrs.id || '';
     this.style = {};
     this.children = [];
     this.parentNode = null;
-    this.innerHTML = '';
-    this.innerText = '';
-    this.checked = this.attrs.checked === true;
+    this.handlers = {};
+    this.checked = this.attrs.checked === '' || this.attrs.checked === 'checked';
     this.disabled = false;
     this.scrollTop = 0;
     this.scrollHeight = 100;
-    this.handlers = {};
-    this.textContent = '';
+    this.value = this.attrs.value || '';
+    this.placeholder = this.attrs.placeholder || '';
+    this._html = '';
 }
 
 El.prototype.getAttribute = function (name) {
     if (name === 'class') { return this.className; }
     if (name === 'id') { return this.id; }
-    return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
+    const value = this.attrs[name];
+    return value === undefined ? null : String(value);
 };
 El.prototype.setAttribute = function (name, value) {
     if (name === 'class') { this.className = String(value); return; }
     this.attrs[name] = String(value);
 };
-El.prototype.appendChild = function (child) { child.parentNode = this; this.children.push(child); return child; };
+El.prototype.appendChild = function (child) {
+    child.parentNode = this;
+    this.children.push(child);
+    return child;
+};
 El.prototype.removeChild = function (child) {
     const i = this.children.indexOf(child);
     if (i >= 0) { this.children.splice(i, 1); }
@@ -65,47 +78,134 @@ Object.defineProperty(El.prototype, 'firstChild', {
 Object.defineProperty(El.prototype, 'childNodes', {
     get: function () { return this.children; }
 });
+Object.defineProperty(El.prototype, 'innerHTML', {
+    get: function () { return this._html; },
+    set: function (value) {
+        this._html = String(value);
+        this.children = [];
+        if (this._html && this._html.indexOf('<') >= 0) {
+            buildTree(this._html, this);
+        }
+    }
+});
+Object.defineProperty(El.prototype, 'innerText', {
+    get: function () { return this._text || ''; },
+    set: function (value) {
+        this._text = String(value);
+        this.children = [];
+        this._html = '';
+    }
+});
+Object.defineProperty(El.prototype, 'textContent', {
+    get: function () { return this._text || ''; },
+    set: function (value) { this._text = String(value); }
+});
 El.prototype.addEventListener = function (type, fn) {
     (this.handlers[type] = this.handlers[type] || []).push(fn);
 };
 El.prototype.attachEvent = function (type, fn) {
-    this.addEventListener(type.replace(/^on/, ''), fn);
+    this.addEventListener(String(type).replace(/^on/, ''), fn);
 };
-El.prototype.querySelectorAll = function (sel) { return select(this, sel); };
-El.prototype.querySelector = function (sel) { return select(this, sel)[0] || null; };
 El.prototype.fire = function (type) {
     const list = this.handlers[type] || [];
-    for (const fn of list) { fn.call(this, { type: type, keyCode: 0 }); }
+    for (const fn of list) { fn.call(this, { type: type, keyCode: 0, preventDefault: function () { } }); }
+};
+El.prototype.click = function () { this.fire('click'); };
+El.prototype.querySelectorAll = function (sel) { return select(this, sel); };
+El.prototype.querySelector = function (sel) { return select(this, sel)[0] || null; };
+El.prototype.getContext = function () {
+    return {
+        fillStyle: '', strokeStyle: '', lineWidth: 1,
+        clearRect: function () { }, fillRect: function () { },
+        beginPath: function () { }, moveTo: function () { }, lineTo: function () { },
+        closePath: function () { }, fill: function () { }, stroke: function () { },
+        createLinearGradient: function () { return { addColorStop: function () { } }; }
+    };
 };
 
-/* ------------------------------------------------------- tiny selector kit */
+/* ------------------------------------------------------------ html -> tree */
+function parseAttributes(text) {
+    const attrs = {};
+    const re = /([\w:-]+)(?:\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+    let m;
+    while ((m = re.exec(text))) {
+        const name = m[1];
+        let value = '';
+        if (m[3] !== undefined) { value = m[3]; }
+        else if (m[4] !== undefined) { value = m[4]; }
+        else if (m[5] !== undefined) { value = m[5]; }
+        attrs[name] = value;
+    }
+    return attrs;
+}
+
+function buildTree(html, parent) {
+    const stack = [parent];
+    const re = /<!--[\s\S]*?-->|<![^>]*>|<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g;
+    let m;
+
+    while ((m = re.exec(html))) {
+        if (!m[2]) { continue; }                       // comment / doctype
+        const closing = m[1] === '/';
+        const tag = m[2].toLowerCase();
+        const rawAttrs = m[3] || '';
+        const selfClose = m[4] === '/' || VOID_TAGS.indexOf(tag) >= 0;
+
+        if (closing) {
+            for (let i = stack.length - 1; i > 0; i--) {
+                if (stack[i].tagName === tag.toUpperCase()) {
+                    stack.length = i;
+                    break;
+                }
+            }
+            continue;
+        }
+
+        const el = new El(tag, parseAttributes(rawAttrs));
+        stack[stack.length - 1].appendChild(el);
+        if (el.id && documentRef) { documentRef._byId[el.id] = el; }
+        if (!selfClose) { stack.push(el); }
+    }
+}
+
+/* ------------------------------------------------------- selector matching */
 function matchSimple(el, part) {
     let rest = part.trim();
     if (!rest) { return false; }
 
-    const tagMatch = /^[a-zA-Z][a-zA-Z0-9]*/.exec(rest);
-    if (tagMatch) {
-        if (el.tagName !== tagMatch[0].toUpperCase()) { return false; }
-        rest = rest.slice(tagMatch[0].length);
+    for (;;) {
+        rest = rest.replace(/^\s+/, '');
+        if (!rest) { return true; }
+
+        const tagMatch = /^[a-zA-Z][\w-]*/.exec(rest);
+        if (tagMatch) {
+            if (el.tagName !== tagMatch[0].toUpperCase()) { return false; }
+            rest = rest.slice(tagMatch[0].length);
+            continue;
+        }
+        const idMatch = /^#([\w-]+)/.exec(rest);
+        if (idMatch) {
+            if (el.id !== idMatch[1]) { return false; }
+            rest = rest.slice(idMatch[0].length);
+            continue;
+        }
+        const attrMatch = /^\[([\w:-]+)(?:=(?:"([^"]*)"|'([^']*)'))?\]/.exec(rest);
+        if (attrMatch) {
+            const value = el.getAttribute(attrMatch[1]);
+            if (value === null) { return false; }
+            const wanted = attrMatch[2] !== undefined ? attrMatch[2] : attrMatch[3];
+            if (wanted !== undefined && value !== wanted) { return false; }
+            rest = rest.slice(attrMatch[0].length);
+            continue;
+        }
+        const classMatch = /^\.([\w-]+)/.exec(rest);
+        if (classMatch) {
+            if ((' ' + el.className + ' ').indexOf(' ' + classMatch[1] + ' ') < 0) { return false; }
+            rest = rest.slice(classMatch[0].length);
+            continue;
+        }
+        return false;
     }
-    const idMatch = /^#([\w-]+)/.exec(rest);
-    if (idMatch) {
-        if (el.id !== idMatch[1]) { return false; }
-        rest = rest.slice(idMatch[0].length);
-    }
-    const attrMatch = /^\[([\w-]+)(?:="([^"]*)")?\]/.exec(rest);
-    if (attrMatch) {
-        const value = el.getAttribute(attrMatch[1]);
-        if (value === null) { return false; }
-        if (attrMatch[2] !== undefined && value !== attrMatch[2]) { return false; }
-        rest = rest.slice(attrMatch[0].length);
-    }
-    const classMatch = /^\.([\w-]+)/.exec(rest);
-    if (classMatch) {
-        if ((' ' + el.className + ' ').indexOf(' ' + classMatch[1] + ' ') < 0) { return false; }
-        rest = rest.slice(classMatch[0].length);
-    }
-    return rest.length === 0 || rest.charAt(0) === ' ';
 }
 
 function descendants(root, out) {
@@ -118,7 +218,7 @@ function descendants(root, out) {
 
 function select(root, selector) {
     const parts = selector.trim().split(/\s+/);
-    let pool = [root === document ? document.documentElement : root];
+    let pool = [root === documentRef ? documentRef.documentElement : root];
 
     for (const part of parts) {
         const next = [];
@@ -132,123 +232,97 @@ function select(root, selector) {
     return pool;
 }
 
-/* ------------------------------------------------------------- fake document */
-const document = new El('#document');
-document.documentElement = new El('html');
-document.documentElement.parentNode = null;
-document.body = new El('body');
+/* ------------------------------------------------------------ document/body */
+const document = new El('#document', {});
+document._byId = {};
+document.documentElement = new El('html', {});
+document.body = new El('body', {});
 document.documentElement.appendChild(document.body);
+document.documentElement.parentNode = null;
+documentRef = document;
 
-const registry = {};
+buildTree(htaSource, document.documentElement);
 
-function node(tag, attrs, parent) {
-    const el = new El(tag, attrs);
-    if (attrs && attrs.id) { registry[attrs.id] = el; }
-    if (parent) { parent.appendChild(el); }
-    return el;
-}
-
-document.getElementById = function (id) { return registry[id] || null; };
+document.getElementById = function (id) { return document._byId[id] || null; };
 document.createElement = function (tag) { return new El(tag, {}); };
 document.querySelectorAll = function (sel) { return select(document, sel); };
 document.querySelector = function (sel) { return select(document, sel)[0] || null; };
 
-/* ---- build just enough of the real markup to exercise the script ---- */
-const root = node('div', { id: 'app' }, document.body);
-const sidebar = node('aside', { id: 'sidebar' }, root);
-node('span', { 'data-icon': 'gauge' }, sidebar);
-node('div', { 'data-i18n': 'brand.sub' }, sidebar);
-
-const nav = node('nav', { id: 'nav' }, sidebar);
-['overview', 'clean', 'boost', 'tweaks', 'repair', 'about'].forEach(function (page) {
-    node('div', { class: 'nav-item', 'data-page': page, 'data-i18n': 'nav.' + page }, nav);
+/* ------------------------------------------------------------------ shell */
+const STATS_JSON = JSON.stringify({
+    time: '2026-12-26T01:04:00',
+    os: 'Windows 11 Pro',
+    build: '22631 / 10.0.22631',
+    winVer: '23H2',
+    cpu: 'Intel Core i7-4790',
+    cores: 4,
+    cpuLoad: 12,
+    ramTotal: 12884901888,
+    ramFree: 3221225472,
+    ramUsedPct: 75,
+    ramSpeed: 1333,
+    ramModules: 2,
+    uptimeHours: 6.4,
+    admin: true,
+    hostname: 'DESKTOP-ZYON',
+    user: 'Administrator',
+    sysDrive: 'C:',
+    powerPlan: 'Balanced',
+    hibernate: true,
+    telemetryOff: false,
+    adIdOff: false,
+    visualFx: 0,
+    startupCount: 9,
+    gpu: 'NVIDIA GeForce GTX 970',
+    mediaType: 'HDD',
+    processes: 148,
+    services: 96,
+    disks: [{ letter: 'C:', total: 500107862016, free: 180107862016, usedPct: 64 }],
+    junk: {
+        temp: 524288000, tempwin: 120000000, updates: 900000000, delivery: 40000000,
+        thumbs: 30000000, recycle: 250000000, dumps: 12000000, inetcache: 45000000,
+        prefetch: 8000000
+    },
+    net: {
+        name: 'Ethernet', ipv4: '192.168.1.24', gateway: '192.168.1.1',
+        dns: '1.1.1.1, 8.8.8.8', link: '1 Gbps'
+    }
 });
 
-const langWrap = node('div', { class: 'lang-switch' }, sidebar);
-node('div', { class: 'lang active', 'data-lang': 'en' }, langWrap);
-node('div', { class: 'lang', 'data-lang': 'ur' }, langWrap);
-node('div', { id: 'adminChip' }, sidebar);
-node('span', { id: 'adminText', 'data-i18n': 'chip.adminOn' }, sidebar);
-
-const main = node('main', { id: 'main' }, root);
-node('h1', { id: 'pageTitle' }, main);
-node('div', { id: 'pageSub' }, main);
-const pages = node('div', { id: 'pages' }, main);
-
-const overview = node('section', { class: 'page active', id: 'page-overview' }, pages);
-['ringFg', 'ringValue', 'ringUnit', 'ringLabel', 'pillJunk', 'pillRam', 'pillStartup',
-    'boostBar', 'boostStatus', 'valCpu', 'valRam', 'valDisk', 'barCpu', 'barRam',
-    'barDisk', 'spark', 'liveNote', 'kvOs', 'kvCpu', 'kvRam', 'kvDisk', 'kvUptime',
-    'kvPower'].forEach(function (id) { node('div', { id: id }, overview); });
-node('button', { id: 'btnBoost' }, overview);
-node('ul', { id: 'boostSteps' }, overview);
-node('canvas', { id: 'spark' }, overview);
-
-const clean = node('section', { class: 'page', id: 'page-clean' }, pages);
-const cleanList = node('div', { id: 'cleanList' }, clean);
-['temp', 'temp-win', 'updates', 'delivery', 'thumbs', 'recycle', 'dumps', 'inetcache', 'prefetch']
-    .forEach(function (key) {
-        node('input', { class: 'cb', 'data-clean': key, checked: true }, cleanList);
-    });
-['sizeTemp', 'sizeTempWin', 'sizeUpdates', 'sizeDelivery', 'sizeThumbs', 'sizeRecycle',
-    'sizeDumps', 'sizeInetcache', 'sizePrefetch', 'cleanBar', 'cleanStatus', 'cleanSize']
-    .forEach(function (id) { node('div', { id: id }, clean); });
-node('button', { id: 'btnClean' }, clean);
-node('button', { id: 'btnScan' }, clean);
-
-const boost = node('section', { class: 'page', id: 'page-boost' }, pages);
-['ramFree', 'startupCount', 'boostLog', 'boostStatus'].forEach(function (id) {
-    node('div', { id: id }, boost);
+const LIVE_JSON = JSON.stringify({
+    time: '2026-12-26T01:04:02',
+    cpuLoad: 18, cpu: 'Intel Core i7-4790',
+    ramTotal: 12884901888, ramFree: 3221225472, ramUsedPct: 75,
+    uptimeHours: 6.4,
+    disks: [{ letter: 'C:', total: 500107862016, free: 180107862016, usedPct: 64 }]
 });
-const seg = node('div', { id: 'powerSeg' }, boost);
-node('div', { class: 'seg', 'data-plan': 'balanced' }, seg);
-node('div', { class: 'seg', 'data-plan': 'high' }, seg);
-node('button', { 'data-action': 'ramtrim', 'data-arg': '' }, boost);
-node('button', { 'data-action': 'dnsflush', 'data-arg': '' }, boost);
-node('button', { 'data-action': 'repair', 'data-arg': 'both' }, boost);
-node('button', { 'data-action': 'diskopt', 'data-arg': '' }, boost);
-node('button', { id: 'btnStartupTask' }, boost);
-node('button', { id: 'btnStartupFolder' }, boost);
 
-const tweaks = node('section', { class: 'page', id: 'page-tweaks' }, pages);
-node('span', { class: 'switch', id: 'swTelemetry' }, tweaks);
-node('span', { class: 'switch', id: 'swHibernate' }, tweaks);
-node('span', { class: 'switch', id: 'swVisualFx' }, tweaks);
-node('button', { id: 'btnTweaksRefresh' }, tweaks);
-node('div', { id: 'tweaksStatus' }, tweaks);
+const PROGRESS_TEXT = [
+    'LOG|action: mock',
+    'STEP|temp|run|',
+    'STEP|temp|done|500 MB',
+    'PCT|50',
+    'STEP|dns|done|',
+    'TOTAL|524288000',
+    'DONE|ok',
+    ''
+].join('\r\n');
 
-const repair = node('section', { class: 'page', id: 'page-repair' }, pages);
-node('div', { id: 'repairLog' }, repair);
+const FILES = {
+    'zyoon-stats.json': STATS_JSON,
+    'zyoon-live.json': LIVE_JSON,
+    'zyoon-progress.txt': PROGRESS_TEXT
+};
 
-const about = node('section', { class: 'page', id: 'page-about' }, pages);
-['kvVersion', 'kvMode', 'kvHost'].forEach(function (id) { node('div', { id: id }, about); });
-node('button', { id: 'btnAboutFolder' }, about);
-node('button', { id: 'btnAboutGithub' }, about);
-node('button', { id: 'btnUninstall' }, about);
-
-node('div', { id: 'toasts' }, document.body);
-const modal = node('div', { class: 'modal hidden', id: 'modal' }, document.body);
-node('h3', { id: 'modalTitle' }, modal);
-node('p', { id: 'modalBody' }, modal);
-node('button', { id: 'modalCancel' }, modal);
-node('button', { id: 'modalOk' }, modal);
-
-['btnRefresh', 'btnFolder'].forEach(function (id) { node('button', { id: id }, main); });
-
-/* -------------------------------------------------------------- fake shell */
-function stream() {
-    return {
-        Type: 0, Charset: '', Open: function () { }, Close: function () { },
-        LoadFromFile: function () { throw new Error('no file'); },
-        ReadText: function () { return ''; }
-    };
+function mockFileFor(filePath) {
+    for (const name in FILES) {
+        if (filePath && filePath.indexOf(name) >= 0) { return FILES[name]; }
+    }
+    return null;
 }
 
 const shellMock = {
-    Run: function (cmd, style, wait) {
-        shellCalls.push(cmd);
-        return wait ? 0 : 0;
-    },
+    Run: function (cmd) { shellCalls.push(cmd); return 0; },
     ExpandEnvironmentStrings: function (s) {
         return s.replace('%TEMP%', 'C:\\Users\\Test\\AppData\\Local\\Temp')
             .replace('%APPDATA%', 'C:\\Users\\Test\\AppData\\Roaming');
@@ -256,112 +330,203 @@ const shellMock = {
 };
 
 const fsoMock = {
-    FileExists: function () { return false; },
+    FileExists: function (filePath) { return mockFileFor(filePath) !== null; },
     DeleteFile: function () { },
     CreateTextFile: function () {
-        return { WriteLine: function () { }, Close: function () { } };
+        return { Write: function () { }, WriteLine: function () { }, Close: function () { } };
     },
-    OpenTextFile: function () {
-        return { AtEndOfStream: true, ReadAll: function () { return ''; }, Close: function () { } };
+    OpenTextFile: function (filePath) {
+        const text = mockFileFor(filePath) || '';
+        return {
+            AtEndOfStream: false,
+            ReadAll: function () { return text; },
+            Close: function () { }
+        };
     }
 };
 
 const shellAppMock = {
-    ShellExecute: function (file, args, dir, verb, show) {
-        shellCalls.push('ShellExecute:' + file + ' ' + args);
-    }
+    ShellExecute: function (file, args) { shellCalls.push('ShellExecute:' + file + ' ' + (args || '')); }
 };
 
-const shellCalls = [];
-
-/* ----------------------------------------------------------------- context */
+/* --------------------------------------------------------------- sandbox */
 const sandbox = {
     document: document,
-    window: null,
     location: { href: 'file:///C:/Users/Test/AppData/Local/ZyoonOptimizer/ZyoonOptimizer.hta' },
-    navigator: { userAgent: 'MSIE 11' },
     console: console,
-    Date: Date,
-    Math: Math,
-    JSON: JSON,
-    Number: Number,
-    String: String,
-    parseInt: parseInt,
-    isNaN: isNaN,
+    Date: Date, Math: Math, JSON: JSON, Number: Number, String: String,
+    parseInt: parseInt, isNaN: isNaN,
     ActiveXObject: function (name) {
         if (name === 'WScript.Shell') { return shellMock; }
         if (name === 'Scripting.FileSystemObject') { return fsoMock; }
         if (name === 'Shell.Application') { return shellAppMock; }
-        if (name === 'ADODB.Stream') { return stream(); }
+        if (name === 'ADODB.Stream') {
+            let current = null;
+            return {
+                Type: 0, Charset: '', Open: function () { }, Close: function () { },
+                LoadFromFile: function (filePath) { current = mockFileFor(filePath); },
+                ReadText: function () {
+                    if (current === null) { throw new Error('no file'); }
+                    return current;
+                }
+            };
+        }
         throw new Error('unexpected ActiveXObject: ' + name);
     }
 };
 
 sandbox.window = sandbox;
-sandbox.setTimeout = function (fn, ms) { return setTimeout(fn, 0); };
-sandbox.setInterval = function (fn, ms) { return setInterval(fn, 1); };
+sandbox.setTimeout = function (fn, ms) { return setTimeout(fn, ms || 0); };
+sandbox.setInterval = function (fn, ms) { return setInterval(fn, ms || 1); };
 sandbox.clearInterval = function (id) { clearInterval(id); };
 sandbox.clearTimeout = function (id) { clearTimeout(id); };
 sandbox.close = function () { };
-sandbox.alert = function () { };
-sandbox.onerror = null;
 
+/* --------------------------------------------------------- i18n coverage */
+function checkTranslations() {
+    const htmlKeys = new Set();
+    const reKey = /data-i18n(?:-ph)?="([^"]+)"/g;
+    let m;
+    while ((m = reKey.exec(htaSource))) { htmlKeys.add(m[1]); }
+
+    const tKeys = new Set();
+    const reT = /\bt\('([^']+)'/g;
+    while ((m = reT.exec(appSource))) { tKeys.add(m[1]); }
+
+    const enBlock = appSource.split('en: {')[1].split('\n        },\n        ur: {')[0];
+    const urBlock = appSource.split('ur: {')[1].split('\n        }\n    };')[0];
+    const keysOf = block => new Set(Array.from(block.matchAll(/'([^']+)':/g), x => x[1]));
+    const en = keysOf(enBlock);
+    const ur = keysOf(urBlock);
+
+    const missing = [];
+    htmlKeys.forEach(k => { if (!en.has(k)) { missing.push('html/en ' + k); } });
+    htmlKeys.forEach(k => { if (!ur.has(k)) { missing.push('html/ur ' + k); } });
+    tKeys.forEach(k => {
+        if (k.endsWith('.')) { return; }
+        if (!en.has(k) && !k.startsWith('act.')) { missing.push('js/en ' + k); }
+        if (!ur.has(k) && !k.startsWith('act.')) { missing.push('js/ur ' + k); }
+    });
+    missing.slice(0, 12).forEach(x => failures.push('missing translation: ' + x));
+    console.log('  translations      : en=' + en.size + ' ur=' + ur.size +
+        ' html keys=' + htmlKeys.size);
+}
+
+/* ------------------------------------------------------------------ run */
 const context = vm.createContext(sandbox);
-vm.runInContext(source, context, { filename: 'app.js' });
+vm.runInContext(appSource, context, { filename: 'app.js' });
+
+console.log('SMOKE TEST');
+checkTranslations();
 
 if (typeof sandbox.onload !== 'function') {
     failures.push('app.js did not register window.onload');
+    report();
 } else {
     try {
         sandbox.onload();
     } catch (err) {
         failures.push('boot threw: ' + err.message);
     }
+    drive();
 }
 
-/* ------------------------------------------------------------- click sweep */
-const clickable = [
-    '#btnBoost', '#btnClean', '#btnScan', '#btnRefresh', '#btnFolder', '#modalOk',
-    '#modalCancel', '#btnTweaksRefresh', '#btnAboutFolder', '#btnAboutGithub',
-    '#btnStartupTask', '#btnStartupFolder', '#swTelemetry', '#swHibernate', '#swVisualFx',
-    '#powerSeg .seg', '[data-action]', '.nav-item', '.lang-switch .lang'
-];
-
-clickable.forEach(function (sel) {
-    let list = [];
-    try { list = document.querySelectorAll(sel); } catch (err) { failures.push(sel + ': ' + err.message); }
-    if (!list.length) { failures.push('nothing matched ' + sel); return; }
+function clickAll(selector) {
+    const list = document.querySelectorAll(selector);
+    if (!list.length) {
+        failures.push('nothing matched ' + selector);
+        return;
+    }
     list.forEach(function (el) {
         try {
-            clicks.push(sel);
+            clicks.push(selector);
             el.fire('click');
         } catch (err) {
-            failures.push('click ' + sel + ' threw: ' + err.message);
+            failures.push('click ' + selector + ' threw: ' + err.message);
         }
     });
-});
+}
 
-/* let the polling timers spin a little, then judge */
-setTimeout(function () {
-    if (!shellCalls.length) {
-        failures.push('no PowerShell/WScript calls were made');
+function drive() {
+    // every tab + rail shortcut
+    clickAll('#tabs .tab');
+    clickAll('.rail-item[data-view]');
+
+    const analyze = document.getElementById('btnAnalyze');
+    if (!analyze) {
+        failures.push('btnAnalyze missing');
+        return report();
     }
-    const psCalls = shellCalls.filter(function (c) { return c.indexOf('powershell') === 0; });
-    if (!psCalls.length) {
-        failures.push('no PowerShell command was launched');
-    }
+    clickAll('#btnAnalyze');
+
+    setTimeout(function () {
+        const pct = document.getElementById('anPct');
+        if (pct && pct.innerText === '0%') { failures.push('analysis percent never moved'); }
+
+        const checks = document.querySelectorAll('#anChecks .chk');
+        if (checks.length !== 6) { failures.push('expected 6 checklist rows, found ' + checks.length); }
+
+        const doneRows = document.querySelectorAll('#anChecks .chk.done');
+        if (doneRows.length < 6) { failures.push('only ' + doneRows.length + '/6 checklist rows finished'); }
+
+        const cards = document.querySelectorAll('#anFound .found-card.on');
+        if (cards.length < 6) { failures.push('only ' + cards.length + '/6 hardware cards filled'); }
+
+        const results = document.getElementById('smartResults');
+        if (results && (' ' + results.className + ' ').indexOf(' hidden ') >= 0) {
+            failures.push('results stage never appeared');
+        }
+        const found = document.querySelectorAll('#resList .res-item');
+        if (!found.length) { failures.push('no optimization suggestions were built'); }
+
+        // reveal the first hardware value for a human-ish sanity check
+        const firstCard = document.querySelector('#anFound .found-card b');
+        if (firstCard) { console.log('  sample hardware    : ' + firstCard.innerText); }
+
+        setTimeout(function () {
+            clickAll('#resList .res-item');
+            clickAll('#btnOptimize');
+
+            setTimeout(function () {
+                const hist = document.querySelectorAll('#historyList .hist-item');
+                if (!hist.length) { failures.push('history stayed empty after optimizing'); }
+                const status = document.getElementById('optStatus');
+                if (status && !status.innerText) { failures.push('optimize status never updated'); }
+
+                clickAll('#historyList button[data-undo]');
+                clickAll('#modalOk');
+                clickAll('#powerSeg .seg');
+                clickAll('[data-action]');
+                clickAll('#swTelemetry');
+                clickAll('#modalCancel');
+                clickAll('#swHibernate');
+                clickAll('#modalOk');
+                clickAll('.rail-item[data-view]');
+                clickAll('#btnReanalyze');
+                setTimeout(report, 900);
+            }, 2600);
+        }, 500);
+    }, 6200);
+}
+
+function report() {
+    const psCalls = shellCalls.filter(c => c.indexOf('powershell') === 0);
+    if (!psCalls.length) { failures.push('no PowerShell command was launched'); }
 
     if (failures.length) {
+        console.error('  clicks            : ' + clicks.length);
+        console.error('  shell calls       : ' + shellCalls.length);
         console.error('SMOKE TEST FAILED');
-        failures.forEach(function (f) { console.error('  - ' + f); });
+        failures.slice(0, 20).forEach(f => console.error('  - ' + f));
         process.exit(1);
     }
-    console.log('SMOKE TEST OK');
+
     console.log('  clicks fired      : ' + clicks.length);
     console.log('  shell calls       : ' + shellCalls.length);
     console.log('  powershell calls  : ' + psCalls.length);
     const unique = [];
-    psCalls.forEach(function (c) { if (unique.indexOf(c) < 0) { unique.push(c); } });
-    unique.slice(0, 4).forEach(function (c) { console.log('  cmd: ' + c); });
+    psCalls.forEach(c => { if (unique.indexOf(c) < 0) { unique.push(c); } });
+    unique.slice(0, 3).forEach(c => console.log('  cmd: ' + c.slice(0, 150)));
+    console.log('SMOKE TEST OK');
     process.exit(0);
-}, 1200);
+}

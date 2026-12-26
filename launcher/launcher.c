@@ -5,7 +5,7 @@
 
 #include "payload.h"
 
-#define APP_TITLE   L"ZYOON Free Optimizer"
+#define APP_TITLE   L"Zyon Optimizer"
 #define APP_SUBDIR  L"ZyoonOptimizer"
 
 /* ------------------------------------------------------------------ utils */

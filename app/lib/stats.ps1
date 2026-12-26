@@ -143,10 +143,80 @@ try {
     if ($tel.AllowTelemetry -eq 0) { $telemetryOff = $true }
 } catch { }
 
+$adIdOff = $false
+try {
+    $ad = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo' -Name 'Enabled'
+    if ($ad.Enabled -eq 0) { $adIdOff = $true }
+} catch { }
+
 $visualFx = 0
 try {
     $vf = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects' -Name 'VisualFXSetting'
     $visualFx = [int]$vf.VisualFXSetting
+} catch { }
+
+
+# ---------------------------------------------------------------- hardware extras
+$gpu = ''
+try {
+    $gpu = ([string]($vga = Get-CimInstance Win32_VideoController |
+        Where-Object { $_.Name -notmatch 'Basic Display|Remote Display' } |
+        Select-Object -First 1).Name).Trim()
+} catch { }
+
+$ramSpeed = 0
+$ramModules = 0
+try {
+    $sticks = @(Get-CimInstance Win32_PhysicalMemory)
+    $ramModules = $sticks.Count
+    if ($ramModules -gt 0) {
+        $ramSpeed = [int]($sticks | Measure-Object -Property Speed -Maximum).Maximum
+    }
+} catch { }
+
+$mediaType = 'Disk'
+try {
+    $physical = Get-PhysicalDisk -ErrorAction SilentlyContinue |
+        Where-Object { $_.MediaType -ne 'Unspecified' } |
+        Select-Object -First 1
+    if ($physical) {
+        $mediaType = [string]$physical.MediaType
+        if ($mediaType -eq 'HDD') { $mediaType = 'HDD' }
+    }
+} catch { }
+
+$winVer = ''
+try {
+    $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $winVer = [string]$cv.DisplayVersion
+} catch { }
+
+$procCount = 0
+$svcRunning = 0
+try { $procCount = @(Get-Process).Count } catch { }
+try { $svcRunning = @(Get-Service | Where-Object { $_.Status -eq 'Running' }).Count } catch { }
+
+$netName = ''
+$netIpv4 = ''
+$netGateway = ''
+$netDns = ''
+$netLink = ''
+try {
+    $cfg = Get-NetIPConfiguration -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1
+    if ($cfg) {
+        $netName = [string]$cfg.InterfaceAlias
+        $netIpv4 = [string]$cfg.IPv4Address.IPAddress
+        $netGateway = [string]$cfg.IPv4DefaultGateway.NextHop
+        $dnsList = @()
+        foreach ($srv in @($cfg.DNSServer)) {
+            foreach ($addr in @($srv.ServerAddresses)) { $dnsList += [string]$addr }
+        }
+        $netDns = ($dnsList -join ', ')
+    }
+    $adapter = Get-NetAdapter -ErrorAction SilentlyContinue |
+        Where-Object { $_.Status -eq 'Up' } | Select-Object -First 1
+    if ($adapter) { $netLink = [string]$adapter.LinkSpeed }
 } catch { }
 
 $report = [pscustomobject]@{
@@ -168,7 +238,22 @@ $report = [pscustomobject]@{
     hibernate    = $hibernate
     telemetryOff = $telemetryOff
     visualFx     = $visualFx
+    adIdOff      = $adIdOff
     startupCount = $startupCount
+    gpu          = $gpu
+    ramSpeed     = $ramSpeed
+    ramModules   = $ramModules
+    mediaType    = $mediaType
+    winVer       = $winVer
+    processes    = $procCount
+    services     = $svcRunning
+    net          = [pscustomobject]@{
+        name    = $netName
+        ipv4    = $netIpv4
+        gateway = $netGateway
+        dns     = $netDns
+        link    = $netLink
+    }
     disks        = $disks
     junk         = $junk
 }

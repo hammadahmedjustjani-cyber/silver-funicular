@@ -12,3 +12,4 @@ desktop.ini
 
 # app runtime settings (written next to the exe at runtime)
 app/zyoon-settings.ini
+app/zyoon-history.txt
