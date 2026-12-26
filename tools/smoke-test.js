@@ -3,9 +3,10 @@
  * Zyon Optimizer - smoke test.
  *
  * Parses the real ZyoonOptimizer.hta into a tiny fake DOM, runs ui/app.js
- * inside it and clicks through the whole flow (analyze -> results -> optimize,
- * every tab, every switch). Catches typos, missing ids, missing translations
- * and broken handlers on any OS - no Windows needed:
+ * inside it and clicks through the whole app (every rail screen, cleanup,
+ * booster, diagnosis, benchmark, the ask box and the modal). Catches typos,
+ * missing ids, missing translations and broken handlers on any OS - no Windows
+ * needed:
  *
  *     node tools/smoke-test.js
  */
@@ -46,9 +47,11 @@ function El(tag, attrs) {
     this.disabled = false;
     this.scrollTop = 0;
     this.scrollHeight = 100;
+    this.scrollLeft = 0;
     this.value = this.attrs.value || '';
-    this.placeholder = this.attrs.placeholder || '';
+    this.placeholder = '';
     this._html = '';
+    this._text = '';
 }
 
 El.prototype.getAttribute = function (name) {
@@ -89,7 +92,7 @@ Object.defineProperty(El.prototype, 'innerHTML', {
     }
 });
 Object.defineProperty(El.prototype, 'innerText', {
-    get: function () { return this._text || ''; },
+    get: function () { return this._text; },
     set: function (value) {
         this._text = String(value);
         this.children = [];
@@ -97,7 +100,7 @@ Object.defineProperty(El.prototype, 'innerText', {
     }
 });
 Object.defineProperty(El.prototype, 'textContent', {
-    get: function () { return this._text || ''; },
+    get: function () { return this._text; },
     set: function (value) { this._text = String(value); }
 });
 El.prototype.addEventListener = function (type, fn) {
@@ -106,11 +109,15 @@ El.prototype.addEventListener = function (type, fn) {
 El.prototype.attachEvent = function (type, fn) {
     this.addEventListener(String(type).replace(/^on/, ''), fn);
 };
-El.prototype.fire = function (type) {
+El.prototype.fire = function (type, extra) {
     const list = this.handlers[type] || [];
-    for (const fn of list) { fn.call(this, { type: type, keyCode: 0, preventDefault: function () { } }); }
+    const ev = Object.assign({ type: type, keyCode: 0, clientX: 0, clientY: 0,
+        preventDefault: function () { }, target: this }, extra || {});
+    for (const fn of list) { fn.call(this, ev); }
 };
 El.prototype.click = function () { this.fire('click'); };
+El.prototype.focus = function () { this.fire('focus'); };
+El.prototype.blur = function () { this.fire('blur'); };
 El.prototype.querySelectorAll = function (sel) { return select(this, sel); };
 El.prototype.querySelector = function (sel) { return select(this, sel)[0] || null; };
 El.prototype.getContext = function () {
@@ -152,7 +159,7 @@ function buildTree(html, parent) {
     let m;
 
     while ((m = re.exec(html))) {
-        if (!m[2]) { continue; }                       // comment / doctype
+        if (!m[2]) { continue; }
         const closing = m[1] === '/';
         const tag = m[2].toLowerCase();
         const rawAttrs = m[3] || '';
@@ -245,7 +252,6 @@ document._byId = {};
 document.documentElement = new El('html', {});
 document.body = new El('body', {});
 document.documentElement.appendChild(document.body);
-document.documentElement.parentNode = null;
 documentRef = document;
 
 buildTree(htaSource, document.documentElement);
@@ -290,9 +296,15 @@ const STATS_JSON = JSON.stringify({
     services: 96,
     disks: [{ letter: 'C:', total: 500107862016, free: 180107862016, usedPct: 64 }],
     junk: {
-        temp: 524288000, tempwin: 120000000, updates: 900000000, delivery: 40000000,
-        thumbs: 30000000, recycle: 250000000, dumps: 12000000, inetcache: 45000000,
-        prefetch: 8000000
+        cache: 524288000,
+        temp: 120000000,
+        logs: 4200000,
+        recycle: 250000000,
+        browser: 325000000,
+        discord: 0,
+        steamlogs: 0,
+        crash: 12000000,
+        oldwindows: 0
     },
     net: {
         name: 'Ethernet', ipv4: '192.168.1.24', gateway: '192.168.1.1',
@@ -308,6 +320,12 @@ const LIVE_JSON = JSON.stringify({
     disks: [{ letter: 'C:', total: 500107862016, free: 180107862016, usedPct: 64 }]
 });
 
+const BOOST_JSON = JSON.stringify({
+    on: true, pid: 4321, startedAt: Date.now() - 125000, cycles: 7,
+    freed: 734003200, lastRun: Date.now() - 15000,
+    ramFree: 5368709120, ramTotal: 12884901888, version: '3.1'
+});
+
 const PROGRESS_TEXT = [
     'LOG|action: mock',
     'STEP|temp|run|',
@@ -318,7 +336,7 @@ const PROGRESS_TEXT = [
     'BENCH|writing|486',
     'BENCH|reading|912',
     'BENCH|processes|148',
-    'BENCH|score|1187',
+    'BENCH|score|1152',
     'STEP|dns|done|',
     'TOTAL|524288000',
     'DONE|ok',
@@ -328,6 +346,7 @@ const PROGRESS_TEXT = [
 const FILES = {
     'zyon-stats.json': STATS_JSON,
     'zyon-live.json': LIVE_JSON,
+    'zyon-booster.json': BOOST_JSON,
     'zyon-progress.txt': PROGRESS_TEXT
 };
 
@@ -369,10 +388,11 @@ const shellAppMock = {
 /* --------------------------------------------------------------- sandbox */
 const sandbox = {
     document: document,
-    location: { href: 'file:///C:/Users/Test/AppData/Local/ZyoonOptimizer/ZyoonOptimizer.hta' },
+    location: { href: 'file:///C:/Users/Test/AppData/Local/ZyonOptimizer/ZyoonOptimizer.hta' },
     console: console,
     Date: Date, Math: Math, JSON: JSON, Number: Number, String: String,
-    parseInt: parseInt, isNaN: isNaN,
+    parseInt: parseInt, parseFloat: parseFloat, isNaN: isNaN,
+    screen: { availWidth: 1920, availHeight: 1080, width: 1920, height: 1080 },
     ActiveXObject: function (name) {
         if (name === 'WScript.Shell') { return shellMock; }
         if (name === 'Scripting.FileSystemObject') { return fsoMock; }
@@ -398,6 +418,10 @@ sandbox.setInterval = function (fn, ms) { return setInterval(fn, ms || 1); };
 sandbox.clearInterval = function (id) { clearInterval(id); };
 sandbox.clearTimeout = function (id) { clearTimeout(id); };
 sandbox.close = function () { };
+sandbox.moveTo = function () { };
+sandbox.resizeTo = function () { };
+sandbox.screenLeft = 120;
+sandbox.screenTop = 90;
 
 /* --------------------------------------------------------- i18n coverage */
 function checkTranslations() {
@@ -444,6 +468,7 @@ if (typeof sandbox.onload !== 'function') {
         sandbox.onload();
     } catch (err) {
         failures.push('boot threw: ' + err.message);
+        console.error(err.stack);
     }
     drive();
 }
@@ -465,139 +490,133 @@ function clickAll(selector) {
 }
 
 function drive() {
-    // every tab and every rail shortcut must be clickable
-    clickAll('#tabs .tab');
-    clickAll('.rail-item[data-view]');
-    clickAll('[data-goto]');
-
+    /* ---------------- home / dial ---------------- */
     setTimeout(function () {
-        /* ---------------- My PC dashboard ---------------- */
-        const score = document.getElementById('healthValue');
-        if (!score || !/%$/.test(score.innerText)) {
-            failures.push('health score was not rendered');
+        const value = document.getElementById('healthValue');
+        if (!value || !/%$/.test(value.innerText)) {
+            failures.push('health dial value was not rendered (' +
+                (value ? value.innerText : 'no element') + ')');
         }
         const rows = document.querySelectorAll('#healthRows .hrow');
-        if (rows.length !== 6) {
-            failures.push('expected 6 health rows, found ' + rows.length);
+        if (rows.length !== 5) {
+            failures.push('expected 5 health rows, found ' + rows.length);
         }
-        const fix = document.querySelectorAll('#healthRows .hrow .fix');
-        if (!fix.length) { failures.push('health rows have no fix column'); }
+        const grade = document.getElementById('gradeLetter');
+        if (!grade || grade.innerText === '–') {
+            failures.push('diagnosis grade was not set');
+        }
+        const strip = document.getElementById('diagStrip');
+        if (!strip || strip.innerText.indexOf('Your PC') < 0) {
+            failures.push('diagnosis strip was not filled');
+        }
+        const cards = document.querySelectorAll('#diagCards .card');
+        if (cards.length < 2) {
+            failures.push('expected at least 2 diagnosis cards, found ' + cards.length);
+        }
 
-        const items = document.querySelectorAll('#cleanGrid .clean-item');
+        /* ---------------- cleanup ---------------- */
+        const items = document.querySelectorAll('.clean-item');
         if (items.length !== 9) {
-            failures.push('expected 9 cleaner items, found ' + items.length);
+            failures.push('expected 9 cleanup items, found ' + items.length);
         }
         const total = document.getElementById('cleanTotal');
-        if (total && !/(B|KB|MB|GB)$/.test(total.innerText)) {
-            failures.push('cleaner total was not rendered');
+        if (!total || !/(B|KB|MB|GB)$/.test(total.innerText)) {
+            failures.push('cleanup total was not rendered (' +
+                (total ? total.innerText : 'no element') + ')');
         }
-        clickAll('#cleanGrid .clean-item');
+        const bath = document.querySelectorAll('#cleanSystem .clean-item');
+        if (bath.length !== 4) {
+            failures.push('expected 4 system cleanup items, found ' + bath.length);
+        }
 
-        const startup = document.querySelectorAll('#startupList .row-item');
-        if (!startup.length) { failures.push('startup list stayed empty'); }
+        /* ---------------- booster ---------------- */
+        const cycles = document.getElementById('boostCycles');
+        if (!cycles || cycles.innerText !== '7') {
+            failures.push('booster status was not read (' +
+                (cycles ? cycles.innerText : 'no element') + ')');
+        }
+        const toggle = document.getElementById('btnBoostToggle');
+        if (!toggle || toggle.innerText.indexOf('Stop') < 0) {
+            failures.push('booster toggle label is wrong (' +
+                (toggle ? toggle.innerText : 'no element') + ')');
+        }
 
-        /* ---------------- analysis ---------------- */
-        clickAll('#btnOptimizeNow');
+        /* every rail screen must be reachable */
+        clickAll('.rail-item[data-view]');
+        clickAll('[data-goto]');
+
+        /* interactions */
+        clickAll('#cleanSystem .clean-item');
+        clickAll('#btnCleanAll');
+        clickAll('[data-cleaninfo]');
 
         setTimeout(function () {
-            const pct = document.getElementById('anPct');
-            if (pct && pct.innerText === '0%') { failures.push('analysis percent never moved'); }
+            const hist = document.querySelectorAll('#historyList .hist-item');
+            if (!hist.length) { failures.push('history stayed empty after cleaning'); }
 
-            const checks = document.querySelectorAll('#anChecks .chk');
-            if (checks.length !== 6) {
-                failures.push('expected 6 checklist rows, found ' + checks.length);
-            }
-            const doneRows = document.querySelectorAll('#anChecks .chk.done');
-            if (doneRows.length < 6) {
-                failures.push('only ' + doneRows.length + '/6 checklist rows finished');
-            }
-            const nodes = document.querySelectorAll('#anNodes .an-node');
-            if (nodes.length !== 6) {
-                failures.push('expected 6 orbit nodes, found ' + nodes.length);
-            }
-            const cards = document.querySelectorAll('#anFound .found-card.on');
-            if (cards.length < 6) {
-                failures.push('only ' + cards.length + '/6 hardware cards filled');
-            }
-            const results = document.getElementById('smartResults');
-            if (results && (' ' + results.className + ' ').indexOf(' hidden ') >= 0) {
-                failures.push('results stage never appeared');
-            }
-            const found = document.querySelectorAll('#resList .res-item');
-            if (!found.length) { failures.push('no optimization suggestions were built'); }
-
-            const firstCard = document.querySelector('#anFound .found-card b');
-            if (firstCard) { console.log('  sample hardware    : ' + firstCard.innerText); }
-
-            /* ---------------- optimize + history ---------------- */
-            clickAll('#resList .res-item');
-            clickAll('#btnOptimize');
+            clickAll('#btnBoostNow');
+            clickAll('#btnBoostToggle');
 
             setTimeout(function () {
-                const hist = document.querySelectorAll('#historyList .hist-item');
-                if (!hist.length) { failures.push('history stayed empty after optimizing'); }
-                const status = document.getElementById('optStatus');
-                if (status && !status.innerText) { failures.push('optimize status never updated'); }
-
-                clickAll('#historyList button[data-undo]');
-                clickAll('#modalOk');
-                clickAll('#powerSeg .seg');
-                clickAll('[data-action]');
-                clickAll('#btnCleanAll');
-
-                /* ---------------- privacy switches ---------------- */
-                clickAll('#swTelemetry');
-                clickAll('#modalCancel');
-                clickAll('#swHibernate');
-                clickAll('#modalOk');
-                clickAll('#swAdId');
-                clickAll('#modalCancel');
-                clickAll('#swVisualFx');
-                clickAll('#modalOk');
-
-                /* ---------------- benchmark ---------------- */
-                setTimeout(function () { clickAll('#btnBench'); }, 1400);
+                clickAll('#btnAnalyze');
 
                 setTimeout(function () {
-                    const benchScore = document.getElementById('benchScore');
-                    if (!benchScore || benchScore.innerText === '--') {
-                        failures.push('benchmark score was not filled in');
-                    }
-                    const cells = document.querySelectorAll('#benchGrid .bench-cell');
-                    if (cells.length !== 5) {
-                        failures.push('expected 5 benchmark cells, found ' + cells.length);
-                    }
+                    clickAll('button[data-fix]');
+                    clickAll('#modalCancel');
 
-                    /* ---------------- ask box + chrome ---------------- */
-                    const input = document.getElementById('askInput');
-                    const askBox = document.getElementById('askBox');
-                    if (input && askBox) {
-                        input.value = 'clean';
-                        input.fire('focus');
-                        const rows = document.querySelectorAll('#askResults .ask-row[data-ask]');
-                        if (!rows.length) { failures.push('ask box found nothing for "clean"'); }
-                        if (rows.length) { rows[0].fire('click'); }
-                        input.value = '';
-                        input.fire('blur');
-                        input.fire('keyup');
-                    } else {
-                        failures.push('ask box controls missing');
-                    }
+                    clickAll('#btnBench');
 
-                    clickAll('#btnAsk');
-                    clickAll('#btnClearHistory');
-                    clickAll('#btnAbout');
-                    clickAll('#railAvatar');
-                    clickAll('#btnCreator');
-                    clickAll('#btnTray');
-                    clickAll('.rail-item[data-view]');
-                    clickAll('#btnReanalyze');
+                    setTimeout(function () {
+                        const score = document.getElementById('benchScore');
+                        if (!score || score.innerText === '--') {
+                            failures.push('benchmark score was not filled in');
+                        }
+                        const cells = document.querySelectorAll('#benchGrid .bench-cell');
+                        if (cells.length !== 5) {
+                            failures.push('expected 5 benchmark cells, found ' + cells.length);
+                        }
 
-                    setTimeout(report, 900);
-                }, 4200);
-            }, 3000);
-        }, 6200);
-    }, 700);
+                        /* ask box */
+                        const input = document.getElementById('askInputMain');
+                        const top = document.getElementById('askInput');
+                        if (input) {
+                            input.value = 'boost';
+                            input.focus();
+                            const results = document.querySelectorAll('#askResults .ask-row[data-ask]');
+                            if (!results.length) { failures.push('ask box found nothing for "boost"'); }
+                            if (results.length) { results[0].fire('click'); }
+                            input.value = '';
+                            input.fire('keyup', { keyCode: 0 });
+                            input.blur();
+                        } else {
+                            failures.push('ask box input missing');
+                        }
+                        if (top) { top.fire('focus'); top.value = 'bench'; top.fire('keyup', { keyCode: 0 }); }
+
+                        /* modal + about + language */
+                        clickAll('#btnOptimizeNow');
+                        clickAll('#modalOk');
+
+                        setTimeout(function () {
+                            clickAll('#railHelp');
+                            const lang = document.getElementById('langSwitch');
+                            if (!lang) { failures.push('about modal has no language switch'); }
+                            if (lang) { lang.fire('click'); }
+                            clickAll('#modalCancel');
+                            clickAll('#railCrown');
+                            clickAll('#railSettings');
+                            clickAll('#addGame');
+                            clickAll('#btnDeepClean');
+                            clickAll('#modalCancel');
+                            clickAll('#btnClearHistory');
+                            clickAll('.rail-item[data-view]');
+                            setTimeout(report, 900);
+                        }, 600);
+                    }, 2000);
+                }, 2200);
+            }, 1400);
+        }, 1200);
+    }, 1100);
 }
 
 function report() {

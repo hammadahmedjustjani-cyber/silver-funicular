@@ -1,18 +1,18 @@
 /* ==========================================================================
-   Zyon Optimizer 3 - app.js
-   Runs inside the HTA (MSHTML / IE11): plain ES5, no build step, no frameworks.
+   Zyon Optimizer 3.1 - app.js
+   Runs inside the HTA (MSHTML / IE11). Plain ES5, no build step, no libraries.
    Creator: Hammad.  Free for everyone.
    ========================================================================== */
 
 (function () {
     'use strict';
 
-    /* ------------------------------------------------------------ host objects */
+    /* ------------------------------------------------------------ host */
     var sh = new ActiveXObject('WScript.Shell');
     var fso = new ActiveXObject('Scripting.FileSystemObject');
     var shellApp = new ActiveXObject('Shell.Application');
 
-    var APP_VERSION = '3.0.0';
+    var APP_VERSION = '3.1.0';
     var CREATOR = 'Hammad';
     var REPO_URL = 'https://github.com/hammadahmedjustjani-cyber/silver-funicular';
 
@@ -29,80 +29,83 @@
     var PROGRESS_FILE = TMP_DIR + '\\zyon-progress.txt';
     var STATS_FILE = TMP_DIR + '\\zyon-stats.json';
     var LIVE_FILE = TMP_DIR + '\\zyon-live.json';
+    var BOOST_FILE = TMP_DIR + '\\zyon-booster.json';
     var SETTINGS_FILE = APP_DIR + '\\zyon-settings.ini';
     var HISTORY_FILE = APP_DIR + '\\zyon-history.txt';
     var BENCH_FILE = APP_DIR + '\\zyon-benchmark.txt';
+    var LOG_FILE = TMP_DIR + '\\zyon-log.txt';
 
     var state = {
         lang: 'en',
         admin: false,
-        view: 'mypc',
-        stage: 'landing',
+        view: 'home',
         stats: null,
         live: null,
         busy: false,
         statsBusy: false,
         statsPending: false,
         liveBusy: false,
+        boostBusy: false,
         cpuHistory: [],
         history: [],
-        findings: [],
         cleaner: {},
-        askMatches: [],
         bench: null,
-        benchValues: []
+        askMatches: [],
+        dialValue: 0,
+        dialTarget: 0,
+        boost: null,
+        scanning: false
     };
 
     /* ------------------------------------------------------------ icons */
     var ICONS = {
-        spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',
         home: '<path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+        broom: '<path d="M20 4l-9 9"/><path d="M16 8l2 2"/><path d="M11 12l5 5-6 4-4-9z"/>',
+        bolt: '<path d="M13 2L4.5 13.5H11l-1 8.5 8.5-11.5H12z"/>',
         gauge: '<path d="M12 13.5l4-4"/><path d="M3.8 18a9 9 0 1 1 16.4 0"/>',
         chart: '<path d="M4 19.5h16"/><path d="M6.5 16V9"/><path d="M11 16V5.5"/><path d="M15.5 16v-5"/><path d="M20 16v-9"/>',
-        wifi: '<path d="M4 9a13 13 0 0 1 16 0"/><path d="M7 12.5a8.5 8.5 0 0 1 10 0"/><path d="M10 16a4 4 0 0 1 4 0"/><circle cx="12" cy="19.4" r="0.9"/>',
-        shield: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
-        sliders: '<path d="M4 7h6"/><path d="M15 7h5"/><circle cx="12.5" cy="7" r="2"/><path d="M4 17h5"/><path d="M14 17h6"/><circle cx="11.5" cy="17" r="2"/>',
         history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4v5h5"/><path d="M12 8v4.4l3 1.8"/>',
         crown: '<path d="M3 17l1.6-9 4.7 4L12 6l2.7 6 4.7-4L21 17z"/><path d="M3 20h18"/>',
+        info: '<circle cx="12" cy="12" r="8.6"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="0.9"/>',
         gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5l1.4 2.2 2.6-.6 1 2.5 2.6.9-.6 2.6 1.8 1.9-1.8 1.9.6 2.6-2.6.9-1 2.5-2.6-.6L12 21.5l-1.4-2.2-2.6.6-1-2.5-2.6-.9.6-2.6L3.2 12 5 10.1l-.6-2.6 2.6-.9 1-2.5 2.6.6z"/>',
-        bolt: '<path d="M13 2L4.5 13.5H11l-1 8.5 8.5-11.5H12z"/>',
-        monitor: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7"/><path d="M12 16.5V20"/>',
-        refresh: '<path d="M20.5 4.5v5.5H15"/><path d="M3.5 19.5V14H9"/><path d="M4.6 9A8 8 0 0 1 17.4 6l3.1 3"/><path d="M19.4 15A8 8 0 0 1 6.6 18l-3.1-3"/>',
-        target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.6"/>',
-        undo: '<path d="M4 9h9a5.5 5.5 0 1 1 0 11H8"/><path d="M7.5 4.5L3.5 9l4 4.5"/>',
-        clock: '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.2 2"/>',
+        search: '<circle cx="11" cy="11" r="6.5"/><path d="M15.8 15.8L21 21"/>',
+        minimize: '<path d="M5 12h14"/>',
+        square: '<rect x="5.5" y="5.5" width="13" height="13" rx="2"/>',
+        close: '<path d="M6 6l12 12"/><path d="M18 6L6 18"/>',
+        plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
         arrow: '<path d="M4 12h15"/><path d="M13.5 6.5L20 12l-6.5 5.5"/>',
         check: '<path d="M4.5 12.5l5 5L20 7"/>',
-        close: '<path d="M6 6l12 12"/><path d="M18 6L6 18"/>',
-        minimize: '<path d="M5 12h14"/>',
-        cpu: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/><rect x="9.8" y="9.8" width="4.4" height="4.4" rx="1"/><path d="M10 3v3.5"/><path d="M14 3v3.5"/><path d="M10 17.5V21"/><path d="M14 17.5V21"/><path d="M3 10h3.5"/><path d="M3 14h3.5"/><path d="M17.5 10H21"/><path d="M17.5 14H21"/>',
+        refresh: '<path d="M20.5 4.5v5.5H15"/><path d="M3.5 19.5V14H9"/><path d="M4.6 9A8 8 0 0 1 17.4 6l3.1 3"/><path d="M19.4 15A8 8 0 0 1 6.6 18l-3.1-3"/>',
         ram: '<rect x="2.5" y="8" width="19" height="8" rx="2"/><path d="M6.5 16v3"/><path d="M12 16v3"/><path d="M17.5 16v3"/><path d="M6.5 11h3"/>',
+        cpu: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/><rect x="9.8" y="9.8" width="4.4" height="4.4" rx="1"/><path d="M10 3v3.5"/><path d="M14 3v3.5"/><path d="M10 17.5V21"/><path d="M14 17.5V21"/><path d="M3 10h3.5"/><path d="M3 14h3.5"/><path d="M17.5 10H21"/><path d="M17.5 14H21"/>',
         disk: '<circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="2.4"/><path d="M14.6 14.6L19 19"/>',
-        gpu: '<rect x="2.5" y="6.5" width="19" height="11" rx="2"/><circle cx="9" cy="12" r="2.3"/><path d="M15 10.5h3.5"/><path d="M15 13.5h3.5"/>',
         windows: '<rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/>',
+        gpu: '<rect x="2.5" y="6.5" width="19" height="11" rx="2"/><circle cx="9" cy="12" r="2.3"/><path d="M15 10.5h3.5"/><path d="M15 13.5h3.5"/>',
         process: '<circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M8.4 6h7.2"/><path d="M7.4 8.2L11 15.8"/><path d="M16.6 8.2L13 15.8"/>',
-        broom: '<path d="M20 4l-9 9"/><path d="M16 8l2 2"/><path d="M11 12l5 5-6 4-4-9z"/>',
         trash: '<path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 12.5h9L17.5 7"/><path d="M10.5 10.5v6"/><path d="M13.5 10.5v6"/>',
         download: '<path d="M12 4v10"/><path d="M8 11l4 4 4-4"/><path d="M4 18.5h16"/>',
         cloud: '<path d="M7 18a4 4 0 0 1-.5-7.97A5 5 0 0 1 16 9.5a3.5 3.5 0 0 1 1 6.9z"/>',
         image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-9 8"/>',
         alert: '<path d="M12 3.2l9 16.6H3z"/><path d="M12 9.5v4.6"/><circle cx="12" cy="17" r="0.9"/>',
         globe: '<circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2"/><path d="M12 3.4c4 4 4 13.2 0 17.2"/><path d="M12 3.4c-4 4-4 13.2 0 17.2"/>',
-        zap: '<path d="M13 2.5L5.5 13H11l-1 8.5L18.5 11H13z"/>',
         list: '<path d="M8.5 6.5h12"/><path d="M8.5 12h12"/><path d="M8.5 17.5h12"/><circle cx="4.4" cy="6.5" r="1"/><circle cx="4.4" cy="12" r="1"/><circle cx="4.4" cy="17.5" r="1"/>',
         terminal: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7.5 9.5l3 2.8-3 2.8"/><path d="M13 15.2h4"/>',
-        eye: '<path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/>',
+        power: '<path d="M12 3v8"/><path d="M6.6 6.4a8 8 0 1 0 10.8 0"/>',
         moon: '<path d="M20 14.5A8.6 8.6 0 0 1 9.5 4a8.4 8.4 0 1 0 10.5 10.5z"/>',
+        shield: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+        sliders: '<path d="M4 7h6"/><path d="M15 7h5"/><circle cx="12.5" cy="7" r="2"/><path d="M4 17h5"/><path d="M14 17h6"/><circle cx="11.5" cy="17" r="2"/>',
+        undo: '<path d="M4 9h9a5.5 5.5 0 1 1 0 11H8"/><path d="M7.5 4.5L3.5 9l4 4.5"/>',
+        clock: '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.2 2"/>',
+        target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.6"/>',
+        spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',
+        zap: '<path d="M13 2.5L5.5 13H11l-1 8.5L18.5 11H13z"/>',
         rocket: '<path d="M5 15c-1 3-1 5-1 5s2 0 5-1"/><path d="M14 4c4 0 6 2 6 6-2 5-6 9-9 10l-3-3c1-3 5-7 10-9z"/><circle cx="15" cy="9" r="1.4"/>',
-        folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-        info: '<circle cx="12" cy="12" r="8.6"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="0.9"/>',
-        search: '<circle cx="11" cy="11" r="6.5"/><path d="M15.8 15.8L21 21"/>',
-        power: '<path d="M12 3v8"/><path d="M6.6 6.4a8 8 0 1 0 10.8 0"/>'
+        folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
     };
 
     function iconSvg(name, size) {
         var body = ICONS[name] || ICONS.info;
-        var s = size || 18;
+        var s = size || 15;
         return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" ' +
             'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
             'stroke-linejoin="round">' + body + '</svg>';
@@ -119,154 +122,134 @@
     var TEXT = {
         en: {
             'app.name': 'Zyon active',
-            'pill.admin': 'Administrator',
-            'pill.limited': 'Limited mode',
-            'ask.placeholder': 'Ask Zyon: why does my FPS drop mid-game?',
+            'ask.short': 'Ask Zyon...',
+            'ask.long': 'Ask Zyon: Why does my FPS drop mid-game?',
             'ask.free': 'FREE',
             'ask.go': 'Ask',
-            'ask.none': 'Nothing matched. Try "clean", "memory" or "dns".',
-            'tab.mypc': 'My PC',
-            'tab.optimize': 'Optimize',
-            'tab.cleaner': 'Cleaner',
-            'tab.speed': 'Speed',
-            'tab.privacy': 'Privacy',
-            'tab.benchmark': 'Benchmark',
-            'tab.changed': 'What changed',
-            'mypc.health': 'PC health',
-            'mypc.goOptimize': 'Go to Optimize \u203a',
-            'mypc.healthLabel': 'Health',
-            'mypc.smartOpt': 'Smart Optimization',
-            'mypc.smartOptSub': 'One button and Zyon analyses, improves and applies everything safely - and you can undo it all.',
-            'mypc.bad': 'Bad',
-            'mypc.good': 'Good',
-            'mypc.great': 'Great',
-            'mypc.excellent': 'Excellent',
-            'mypc.optimizeNow': 'Optimize now',
-            'mypc.whatAffects': 'What affects your health score',
-            'mypc.foryou': 'For you',
-            'mypc.freeLabel': 'FREE FOREVER',
-            'mypc.freeTitle': 'Everything is included',
-            'mypc.freeText': 'No trial, no premium, no ads, no account. Built by Hammad and free for everyone.',
-            'mypc.creator': 'Creator: Hammad',
-            'mypc.liveTitle': 'Right now on your PC',
-            'mypc.goMonitor': 'Go to Monitor \u203a',
-            'mypc.liveNote': 'Live - updates every 2 seconds',
-            'mypc.points': '{0} pts to Excellent',
-            'mypc.upToDate': '{0} of {1} up to date',
-            'mypc.couldBeBetter': 'Could be better',
-            'mypc.looksGood': 'Looks good',
-            'mypc.fix': 'Fix',
-            'health.ok': 'Healthy',
-            'health.warn': 'Needs fix',
-            'health.junk': 'Junk files',
-            'health.ram': 'Memory pressure',
-            'health.startup': 'Lean startup',
-            'health.telemetry': 'Telemetry',
-            'health.power': 'Power plan',
-            'health.hibernate': 'Hibernation',
-            'smart.feature': 'MAIN FEATURE',
-            'smart.title': 'Let Zyon take care of everything.',
-            'smart.lead': 'One click: we analyze your PC, show what can be improved and apply only safe, reversible optimizations.',
-            'smart.cta': 'Analyze my PC',
-            'smart.r1': 'Creates a restore point first',
-            'smart.r2': 'Everything can be undone',
-            'smart.r3': 'Takes a few seconds',
-            'an.pill': 'ANALYSIS IN PROGRESS',
-            'an.title': 'Analyzing your PC',
-            'an.sub': 'Checking processes and services\u2026',
-            'an.checking': 'WHAT WE ARE CHECKING',
-            'an.found': 'FOUND ON YOUR PC',
-            'an.count': '{0} of {1} areas checked',
-            'an.lbl.system': 'System',
-            'an.lbl.processor': 'Processor',
-            'an.lbl.memory': 'Memory',
-            'an.lbl.storage': 'Storage',
-            'an.lbl.graphics': 'Graphics card',
-            'an.lbl.processes': 'Processes and services',
-            'an.sub.system': 'Reading the Windows build and uptime\u2026',
-            'an.sub.processor': 'Measuring processor load and cores\u2026',
-            'an.sub.memory': 'Checking installed memory modules\u2026',
-            'an.sub.storage': 'Sizing up the system drive\u2026',
-            'an.sub.graphics': 'Detecting the graphics adapter\u2026',
-            'an.sub.processes': 'Checking processes and services\u2026',
-            'res.pill': 'ANALYSIS COMPLETE',
-            'res.titleMany': 'We found {0} things to improve',
-            'res.titleNone': 'Your PC is already in great shape',
-            'res.lead': 'Tick what you want, then press Optimize now.',
-            'res.leadNone': 'Nothing needs fixing right now. You can still run the cleaners from the Cleaner tab.',
-            'res.optimize': 'Optimize now',
-            'res.again': 'Analyze again',
-            'res.running': 'Working on',
-            'res.done': 'Done. Freed {0}.',
-            'find.junk': 'Junk files',
-            'find.junkSub': 'Temp folders, update cache, thumbnails, recycle bin',
-            'find.ram': 'Memory is busy',
-            'find.ramSub': 'RAM usage is {0}% - trimming working sets helps',
-            'find.dns': 'Stale DNS cache',
-            'find.dnsSub': 'Flush it so websites and game servers resolve fresh',
-            'find.telemetry': 'Telemetry is on',
-            'find.telemetrySub': 'Windows keeps reporting diagnostics data',
-            'find.hibernate': 'Hibernation file',
-            'find.hibernateSub': 'hiberfil.sys uses disk space on the system drive',
-            'find.power': 'Power plan is balanced',
-            'find.powerSub': 'High performance stops Windows from slowing the CPU',
-            'clean.title': 'Cleaner',
-            'clean.lead': 'Everything Windows rebuilds by itself - nothing personal is touched.',
-            'clean.total': 'TOTAL JUNK FOUND',
-            'clean.cleanNow': 'Clean now',
-            'clean.temp': 'User temp files',
-            'clean.tempSub': '%TEMP% leftovers from apps and installers',
-            'clean.temp-win': 'Windows temp',
-            'clean.temp-winSub': 'C:\\Windows\\Temp build leftovers',
-            'clean.updates': 'Windows update cache',
-            'clean.updatesSub': 'Already installed update packages',
-            'clean.delivery': 'Delivery optimization',
-            'clean.deliverySub': 'Cached update chunks shared between PCs',
-            'clean.thumbs': 'Thumbnail cache',
-            'clean.thumbsSub': 'Rebuilt automatically when needed',
-            'clean.recycle': 'Recycle bin',
-            'clean.recycleSub': 'Everything you already deleted',
-            'clean.dumps': 'Crash dumps',
-            'clean.dumpsSub': 'Diagnostic files from crashed apps',
-            'clean.inetcache': 'Browser &amp; web cache',
-            'clean.inetcacheSub': 'INetCache from Windows apps',
-            'clean.prefetch': 'Prefetch data',
-            'clean.prefetchSub': 'App launch hints, Windows relearns them',
-            'speed.title': 'Speed',
-            'speed.lead': 'Memory, power, startup and the visual effects Windows wastes time on.',
-            'speed.live': 'LIVE LOAD',
-            'speed.quick': 'QUICK ACTIONS',
-            'speed.freeRam': 'free memory right now',
-            'speed.trim': 'Trim',
-            'speed.startup': 'programs start with Windows',
-            'speed.manage': 'Manage',
-            'speed.power': 'POWER PLAN',
-            'speed.balanced': 'Balanced',
-            'speed.high': 'High',
-            'speed.startupTitle': 'STARTUP APPS',
-            'speed.noStartup': 'No startup entries were found.',
+            'ask.none': 'Nothing matched. Try "clean", "boost" or "benchmark".',
+            'home.health': 'PC health',
+            'home.goOptimize': 'Go to Optimize',
+            'home.checking': 'checking…',
+            'home.smart': 'Smart Optimization',
+            'home.smartSub': 'One button and Zyon analyzes, improves and applies everything safely.',
+            'home.bad': 'Bad',
+            'home.good': 'Good',
+            'home.great': 'Great',
+            'home.excellent': 'Excellent',
+            'home.optimizeNow': 'Optimize now',
+            'home.affects': 'What affects your health score',
+            'home.games': 'Games',
+            'home.goBoost': 'Go to Boost',
+            'home.addGame': 'Add a game',
+            'home.addGameSub': 'No boosted games yet. Open your game and add it here - the booster keeps it smooth.',
+            'home.freeLabel': 'FREE FOREVER',
+            'home.freeTitle': 'Everything is included',
+            'home.freeText': 'No trial, no premium, no ads, no account. Boost, cleanup, diagnosis and benchmark - all free.',
+            'home.creator': 'Creator: Hammad',
+            'home.live': 'Right now on your PC',
+            'home.goMonitor': 'Go to Monitor',
+            'home.liveNote': 'Live · updates every 2 s',
+            'home.upToDate': '{0} of {1} up to date',
+            'home.points': '{0} pts to Excellent',
+            'home.couldBeBetter': 'Could be better',
+            'home.looksGood': 'Looks good',
+            'home.fix': 'Fix',
             'stat.cpu': 'Processor',
             'stat.ram': 'Memory',
             'stat.disk': 'System drive',
-            'priv.title': 'Privacy',
-            'priv.lead': 'Turn off what Windows reports back. Every switch is reversible.',
-            'priv.telemetry': 'Telemetry & diagnostics',
-            'priv.telemetrySub': 'Stops the DiagTrack service and sets the telemetry policy to off.',
-            'priv.adid': 'Advertising ID',
-            'priv.adidSub': 'Apps can no longer use your advertising ID to profile you.',
-            'priv.hibernate': 'Hibernation file',
-            'priv.hibernateSub': 'Removes hiberfil.sys and frees several GB. Sleep still works.',
-            'priv.visual': 'Visual effects for speed',
-            'priv.visualSub': 'Turns off heavy animations and shadows inside Windows.',
-            'priv.note': 'These are the only Windows settings Zyon touches - and every one of them can be switched back off here or from "What changed".',
+            'clean.tabMain': 'Cleanup',
+            'clean.tabAuto': 'Automatic cleanup',
+            'clean.title': 'Cleanup',
+            'clean.lead': 'Free up space by removing cache, temp files, logs and the Recycle Bin - all in one place.',
+            'clean.canFree': 'Can free (selected)',
+            'clean.clean': 'Clean',
+            'clean.system': 'System',
+            'clean.apps': 'Games and apps',
+            'clean.cache': 'Cache',
+            'clean.cacheSub': 'Files apps store to open faster.',
+            'clean.temp': 'Temporary Files',
+            'clean.tempSub': 'Leftovers from installs, updates and programs.',
+            'clean.logs': 'Logs',
+            'clean.logsSub': 'Internal Windows and program logs.',
+            'clean.recycle': 'Recycle Bin',
+            'clean.recycleSub': "Files you've already deleted.",
+            'clean.browser': 'Browser cache',
+            'clean.browserSub': 'Chrome, Edge, Opera GX and Firefox. Does not delete passwords, history or logins.',
+            'clean.discord': 'Discord cache',
+            'clean.discordSub': 'Images and videos Discord kept. It downloads again what it needs.',
+            'clean.steam': 'Steam and Epic logs',
+            'clean.steamSub': 'Launcher logs and error reports.',
+            'clean.crash': 'Crash reports',
+            'clean.crashSub': 'Files Windows and games save when something crashes.',
+            'clean.old': 'Old Windows (Windows.old)',
+            'clean.oldSub': 'The previous Windows installation, kept after a major update.',
+            'clean.nothing': 'Nothing to clean',
+            'clean.deep': 'Windows deep cleanup',
+            'clean.deepSub': 'Removes old versions of Windows components (WinSxS folder). It can free a few GB and takes a few minutes.',
+            'clean.deepWarn': 'After it, Windows updates already installed can no longer be uninstalled.',
+            'clean.deepRun': 'Run deep cleanup',
+            'clean.foot': "We only remove what's safe. Your personal files are never touched.",
+            'clean.done': 'Cleaned {0}.',
+            'boost.tab': 'Unlimited booster',
+            'boost.title': 'Unlimited Time Booster',
+            'boost.lead': 'Boosts memory and wipes temp files again and again - with no time limit. Once you turn it on it keeps working in the background even after you close this window.',
+            'boost.off': 'booster is off',
+            'boost.on': 'booster is running',
+            'boost.headline': 'One click. Unlimited boosts.',
+            'boost.sub': 'Boost now for an instant clean-up, or switch on the background booster and leave it - it never expires.',
+            'boost.subOn': 'Working in the background. You can close Zyon and it keeps going.',
+            'boost.now': 'Boost now',
+            'boost.turnOn': 'Turn on background booster',
+            'boost.turnOff': 'Stop background booster',
+            'boost.cycles': 'Boosts done',
+            'boost.freed': 'Freed by booster',
+            'boost.ram': 'Free memory now',
+            'boost.uptime': 'Running for',
+            'boost.last': 'Last boost',
+            'boost.does': 'WHAT THE BOOSTER DOES',
+            'boost.d1': 'Trims the working memory of every app (RAM free instantly).',
+            'boost.d2': 'Deletes temp files older than one hour - never your documents.',
+            'boost.d3': 'Flushes the DNS cache every few minutes so games connect fast.',
+            'boost.d4': 'Repeats forever - no timer, no expiry, free.',
+            'boost.bg': 'BACKGROUND MODE',
+            'boost.b1': 'Keeps running after you close Zyon (hidden PowerShell worker).',
+            'boost.b2': 'Survives until you press "Stop" here or from the tray icon.',
+            'boost.b3': 'Shows its live status here whenever you come back.',
+            'boost.b4': 'Zero cost - it is just Windows PowerShell, already on your PC.',
+            'boost.started': 'Background booster started - unlimited time.',
+            'boost.stopped': 'Background booster stopped.',
+            'boost.boosted': 'Boost done. Freed {0}.',
+            'diag.tabDiag': 'Diagnostics',
+            'diag.tabInfo': 'Info',
+            'diag.tabBench': 'Benchmark',
+            'diag.title': 'PC Diagnosis',
+            'diag.again': 'Analyze again',
+            'diag.fixAll': 'Fix all',
+            'diag.grade': 'Your PC grade',
+            'diag.important': 'Important',
+            'diag.headsUp': 'Heads up',
+            'diag.upToDate': 'Up to date',
+            'diag.foot': 'Every fix keeps the original value and can be undone in What changed.',
+            'diag.waiting': 'Waiting for the first analysis…',
+            'diag.analysing': 'Checking your PC…',
+            'diag.done': 'Analysis complete - {0} things can be improved.',
+            'diag.allGood': 'Everything looks good.',
+            'diag.need': '{0} things to improve.',
+            'diag.issue': 'issue',
+            'diag.issues': 'issues',
+            'diag.allgood': 'All good',
+            'diag.fix': 'Fix',
+            'diag.ok': 'Up to date',
+            'diag.importantTag': 'Important',
+            'diag.headsUpTag': 'Heads up',
+            'bench.tab': 'Benchmark',
             'bench.title': 'Benchmark',
-            'bench.lead': 'A real test of your CPU, memory and disk. Run it again after optimizing to compare.',
+            'bench.lead': 'A real test of your CPU, memory and disk - a few seconds. Run it again after optimizing to compare.',
+            'bench.start': 'Start benchmark',
             'bench.score': 'SCORE',
             'bench.note': 'Not measured yet',
-            'bench.start': 'Start benchmark',
-            'bench.running': 'Benchmarking\u2026',
-            'bench.done': 'Finished - run it again after optimizing to compare',
-            'bench.best': 'Best score so far: {0}',
+            'bench.running': 'Benchmark running…',
+            'bench.done': 'Finished - run it again after optimizing',
             'bench.cpu': 'CPU',
             'bench.memory': 'Memory',
             'bench.write': 'Disk write',
@@ -282,12 +265,10 @@
             'chg.freed': 'freed {0}',
             'common.cancel': 'Cancel',
             'common.ok': 'Continue',
-            'common.clean': 'Clean',
-            'log.empty': 'Nothing to show yet.',
-            'log.wait': 'Waiting for the engine\u2026',
             'act.quickboost': 'Smart optimize',
             'act.clean': 'Junk cleaned',
             'act.ramtrim': 'Memory trimmed',
+            'act.boost': 'Booster cycle',
             'act.dnsflush': 'DNS cache flushed',
             'act.powerplan.high': 'Power plan set to high performance',
             'act.powerplan.balanced': 'Power plan set to balanced',
@@ -300,177 +281,156 @@
             'act.visualfx.performance': 'Visual effects set to performance',
             'act.visualfx.default': 'Visual effects restored',
             'act.restorepoint': 'Restore point created',
-            'act.ping': 'Latency tested',
             'act.benchmark': 'Benchmark run',
             'act.diskopt': 'System drive optimised',
             'act.repair': 'System files repaired',
+            'act.deepclean': 'Windows deep cleanup',
             'msg.error': 'That did not work. Run as administrator and try again.',
             'msg.busy': 'Another task is still running. Give it a second.',
             'msg.done': 'Done.',
-            'msg.scanning': 'Scanning your PC\u2026',
             'msg.elevate': 'Restart as administrator?',
             'msg.elevateBody': 'Windows will ask for permission. Deep cleaning and tweaks need it.',
             'msg.confirm': 'Apply this change?',
-            'msg.confirmBody': 'It can be undone from the What changed tab.',
+            'msg.confirmBody': 'It can be undone from the What changed screen.',
             'msg.undo': 'Undo this change?',
             'msg.undoBody': 'Windows will be set back the way it was before.',
             'msg.undoDone': 'Change undone.',
             'msg.cleared': 'List cleared.',
             'msg.notAdmin': 'Limited mode: click the Administrator chip to elevate.',
-            'msg.optimized': 'Smart optimize finished. Freed {0}.',
-            'msg.about': 'Zyon Optimizer {0} \u00b7 created by {1} \u00b7 free for everyone',
-            'msg.tray': 'Zyon keeps running in the tray. Click its icon to come back.'
+            'msg.tray': 'Zyon keeps running in the tray. Click its icon to come back.',
+            'msg.about': 'Zyon Optimizer {0} · created by {1} · free for everyone',
+            'msg.scan': 'Scanning your PC…'
         },
         ur: {
             'app.name': 'Zyon active',
-            'pill.admin': 'Administrator',
-            'pill.limited': 'Limited mode',
-            'ask.placeholder': 'Zyon se poochein: mera FPS game mein kyun girta hai?',
+            'ask.short': 'Zyon se poochein...',
+            'ask.long': 'Zyon se poochein: mera FPS game mein kyun girta hai?',
             'ask.free': 'FREE',
             'ask.go': 'Poochein',
-            'ask.none': 'Kuch match nahi hua. "clean", "memory" ya "dns" likhein.',
-            'tab.mypc': 'Mera PC',
-            'tab.optimize': 'Optimize',
-            'tab.cleaner': 'Safai',
-            'tab.speed': 'Speed',
-            'tab.privacy': 'Privacy',
-            'tab.benchmark': 'Benchmark',
-            'tab.changed': 'Kya badla',
-            'mypc.health': 'PC ki sehat',
-            'mypc.goOptimize': 'Optimize par jayein \u203a',
-            'mypc.healthLabel': 'Sehat',
-            'mypc.smartOpt': 'Smart Optimization',
-            'mypc.smartOptSub': 'Ek button aur Zyon sab kuch mehfooz tareeqe se check, behtar aur apply karta hai - aur aap sab wapas bhi kar sakte hain.',
-            'mypc.bad': 'Kharab',
-            'mypc.good': 'Theek',
-            'mypc.great': 'Acha',
-            'mypc.excellent': 'Behtareen',
-            'mypc.optimizeNow': 'Ab optimize karein',
-            'mypc.whatAffects': 'Sehat par kya asar daalta hai',
-            'mypc.foryou': 'Aap ke liye',
-            'mypc.freeLabel': 'HAMESHA FREE',
-            'mypc.freeTitle': 'Sab kuch shamil hai',
-            'mypc.freeText': 'Koi trial nahi, koi premium nahi, koi ad nahi, koi account nahi. Hammad ne banaya, sab ke liye free.',
-            'mypc.creator': 'Banane wala: Hammad',
-            'mypc.liveTitle': 'Is waqt aap ke PC par',
-            'mypc.goMonitor': 'Monitor par jayein \u203a',
-            'mypc.liveNote': 'Live - har 2 second update',
-            'mypc.points': 'Behtareen tak {0} points',
-            'mypc.upToDate': '{1} mein se {0} theek',
-            'mypc.couldBeBetter': 'Behtar ho sakta hai',
-            'mypc.looksGood': 'Theek lag raha hai',
-            'mypc.fix': 'Theek karein',
-            'health.ok': 'Theek',
-            'health.warn': 'Theek karein',
-            'health.junk': 'Junk files',
-            'health.ram': 'Memory pressure',
-            'health.startup': 'Startup apps',
-            'health.telemetry': 'Telemetry',
-            'health.power': 'Power plan',
-            'health.hibernate': 'Hibernation',
-            'smart.feature': 'MAIN FEATURE',
-            'smart.title': 'Sab kuch Zyon par chhor dein.',
-            'smart.lead': 'Ek click: hum aap ka PC check karte hain, batate hain kya behtar ho sakta hai, aur sirf mehfooz, reversible tabdeeliyan karte hain.',
-            'smart.cta': 'Mera PC check karein',
-            'smart.r1': 'Pehle restore point banta hai',
-            'smart.r2': 'Har cheez wapas ho sakti hai',
-            'smart.r3': 'Chund second lagte hain',
-            'an.pill': 'CHECK CHAL RAHA HAI',
-            'an.title': 'Aap ka PC check ho raha hai',
-            'an.sub': 'Processes aur services dekhi ja rahi hain\u2026',
-            'an.checking': 'HUM KYA CHECK KAR RAHE HAIN',
-            'an.found': 'AAP KE PC MEIN MILA',
-            'an.count': '{0} / {1} hisse check ho gaye',
-            'an.lbl.system': 'System',
-            'an.lbl.processor': 'Processor',
-            'an.lbl.memory': 'Memory',
-            'an.lbl.storage': 'Storage',
-            'an.lbl.graphics': 'Graphics card',
-            'an.lbl.processes': 'Processes aur services',
-            'an.sub.system': 'Windows build aur uptime parhi ja rahi hai\u2026',
-            'an.sub.processor': 'Processor load aur cores dekh rahe hain\u2026',
-            'an.sub.memory': 'Memory modules check ho rahe hain\u2026',
-            'an.sub.storage': 'System drive ka size dekha ja raha hai\u2026',
-            'an.sub.graphics': 'Graphics card detect ho raha hai\u2026',
-            'an.sub.processes': 'Processes aur services check ho rahi hain\u2026',
-            'res.pill': 'CHECK MUKAMMAL',
-            'res.titleMany': '{0} cheezein behtar ho sakti hain',
-            'res.titleNone': 'Aap ka PC pehle se theek hai',
-            'res.lead': 'Jo karna hai wo tick karein, phir Optimize dabaiye.',
-            'res.leadNone': 'Abhi kuch theek karne ki zaroorat nahi. Safai tab se cleaning kar sakte hain.',
-            'res.optimize': 'Ab optimize karein',
-            'res.again': 'Dobara check karein',
-            'res.running': 'Chal raha hai',
-            'res.done': 'Mukammal. {0} free hua.',
-            'find.junk': 'Junk files',
-            'find.junkSub': 'Temp folders, update cache, thumbnails, recycle bin',
-            'find.ram': 'Memory busy hai',
-            'find.ramSub': 'RAM {0}% chal rahi hai - memory trim madad karti hai',
-            'find.dns': 'Purana DNS cache',
-            'find.dnsSub': 'Flush karein taake websites aur game servers naye se resolve hon',
-            'find.telemetry': 'Telemetry on hai',
-            'find.telemetrySub': 'Windows diagnostics data bhejta rehta hai',
-            'find.hibernate': 'Hibernation file',
-            'find.hibernateSub': 'hiberfil.sys system drive par jagah leti hai',
-            'find.power': 'Power plan balanced hai',
-            'find.powerSub': 'High performance Windows ko CPU slow karne se rokta hai',
-            'clean.title': 'Safai',
-            'clean.lead': 'Sab kuch jo Windows khud dobara bana leta hai - aap ki koi personal file nahi chhui jati.',
-            'clean.total': 'KUL JUNK MILA',
-            'clean.cleanNow': 'Ab saaf karein',
-            'clean.temp': 'User temp files',
-            'clean.tempSub': '%TEMP% mein apps aur installers ka kachra',
-            'clean.temp-win': 'Windows temp',
-            'clean.temp-winSub': 'C:\\Windows\\Temp ke bache hue files',
-            'clean.updates': 'Windows update cache',
-            'clean.updatesSub': 'Pehle install ho chuke update packages',
-            'clean.delivery': 'Delivery optimization',
-            'clean.deliverySub': 'PCs ke darmiyan share hone wale update chunks',
-            'clean.thumbs': 'Thumbnail cache',
-            'clean.thumbsSub': 'Zaroorat par khud dobara ban jati hai',
-            'clean.recycle': 'Recycle bin',
-            'clean.recycleSub': 'Woh sab jo aap delete kar chuke hain',
-            'clean.dumps': 'Crash dumps',
-            'clean.dumpsSub': 'Crash hone wale apps ki diagnostic files',
-            'clean.inetcache': 'Browser aur web cache',
-            'clean.inetcacheSub': 'Windows apps ka INetCache',
-            'clean.prefetch': 'Prefetch data',
-            'clean.prefetchSub': 'App launch hints, Windows dobara bana leta hai',
-            'speed.title': 'Speed',
-            'speed.lead': 'Memory, power, startup aur woh visual effects jin par Windows waqt zaya karta hai.',
-            'speed.live': 'LIVE LOAD',
-            'speed.quick': 'QUICK ACTIONS',
-            'speed.freeRam': 'is waqt free memory',
-            'speed.trim': 'Trim',
-            'speed.startup': 'programs Windows ke sath start hote hain',
-            'speed.manage': 'Manage',
-            'speed.power': 'POWER PLAN',
-            'speed.balanced': 'Balanced',
-            'speed.high': 'High',
-            'speed.startupTitle': 'STARTUP APPS',
-            'speed.noStartup': 'Koi startup entry nahi mili.',
+            'ask.none': 'Kuch match nahi hua. "clean", "boost" ya "benchmark" likhein.',
+            'home.health': 'PC ki sehat',
+            'home.goOptimize': 'Optimize par jayein',
+            'home.checking': 'check ho raha hai…',
+            'home.smart': 'Smart Optimization',
+            'home.smartSub': 'Ek button aur Zyon sab kuch mehfooz tareeqe se check, behtar aur apply karta hai.',
+            'home.bad': 'Kharab',
+            'home.good': 'Theek',
+            'home.great': 'Acha',
+            'home.excellent': 'Behtareen',
+            'home.optimizeNow': 'Ab optimize karein',
+            'home.affects': 'Sehat par kya asar daalta hai',
+            'home.games': 'Games',
+            'home.goBoost': 'Boost par jayein',
+            'home.addGame': 'Game add karein',
+            'home.addGameSub': 'Abhi koi game boost nahi hui. Game khol kar yahan add karein - booster usay smooth rakhta hai.',
+            'home.freeLabel': 'HAMESHA FREE',
+            'home.freeTitle': 'Sab kuch shamil hai',
+            'home.freeText': 'Koi trial, premium, ad ya account nahi. Boost, safai, diagnosis aur benchmark - sab free.',
+            'home.creator': 'Banane wala: Hammad',
+            'home.live': 'Is waqt aap ke PC par',
+            'home.goMonitor': 'Monitor par jayein',
+            'home.liveNote': 'Live · har 2 second',
+            'home.upToDate': '{1} mein se {0} theek',
+            'home.points': 'Behtareen tak {0} points',
+            'home.couldBeBetter': 'Behtar ho sakta hai',
+            'home.looksGood': 'Theek lag raha hai',
+            'home.fix': 'Fix',
             'stat.cpu': 'Processor',
             'stat.ram': 'Memory',
             'stat.disk': 'System drive',
-            'priv.title': 'Privacy',
-            'priv.lead': 'Windows jo data bhejta hai usay band karein. Har switch reversible hai.',
-            'priv.telemetry': 'Telemetry aur diagnostics',
-            'priv.telemetrySub': 'DiagTrack service band aur telemetry policy off.',
-            'priv.adid': 'Advertising ID',
-            'priv.adidSub': 'Apps aap ki advertising ID se profile nahi bana sakte.',
-            'priv.hibernate': 'Hibernation file',
-            'priv.hibernateSub': 'hiberfil.sys hata kar kai GB free. Sleep phir bhi chalta hai.',
-            'priv.visual': 'Speed ke liye visual effects',
-            'priv.visualSub': 'Windows ki bhaari animations aur shadows band.',
-            'priv.note': 'Zyon Windows mein sirf yeh settings chhoota hai - aur har ek yahan se ya "Kya badla" se wapas on ho sakti hai.',
+            'clean.tabMain': 'Safai',
+            'clean.tabAuto': 'Automatic safai',
+            'clean.title': 'Safai',
+            'clean.lead': 'Cache, temp files, logs aur Recycle Bin hata kar jagah banayein - sab ek jagah.',
+            'clean.canFree': 'Free ho sakta hai (selected)',
+            'clean.clean': 'Saaf karein',
+            'clean.system': 'System',
+            'clean.apps': 'Games aur apps',
+            'clean.cache': 'Cache',
+            'clean.cacheSub': 'Apps jaldi kholne ke liye rakhi files.',
+            'clean.temp': 'Temporary Files',
+            'clean.tempSub': 'Installs, updates aur programs ka kachra.',
+            'clean.logs': 'Logs',
+            'clean.logsSub': 'Windows aur programs ke andaruni logs.',
+            'clean.recycle': 'Recycle Bin',
+            'clean.recycleSub': 'Jo files aap delete kar chuke hain.',
+            'clean.browser': 'Browser cache',
+            'clean.browserSub': 'Chrome, Edge, Opera GX aur Firefox. Passwords, history ya logins nahi hatte.',
+            'clean.discord': 'Discord cache',
+            'clean.discordSub': 'Discord ki rakhi images/videos. Zaroorat par dobara download ho jati hain.',
+            'clean.steam': 'Steam aur Epic logs',
+            'clean.steamSub': 'Launcher logs aur error reports.',
+            'clean.crash': 'Crash reports',
+            'clean.crashSub': 'Crash hone par Windows/games ki save ki hui files.',
+            'clean.old': 'Purani Windows (Windows.old)',
+            'clean.oldSub': 'Baray update ke baad rakhi hui purani Windows installation.',
+            'clean.nothing': 'Kuch nahi hai',
+            'clean.deep': 'Windows deep cleanup',
+            'clean.deepSub': 'Windows components ke purane versions (WinSxS) hataata hai. Kai GB free ho sakte hain, kuch minute lagte hain.',
+            'clean.deepWarn': 'Is ke baad installed Windows updates uninstall nahi ho sakte.',
+            'clean.deepRun': 'Deep cleanup chalayein',
+            'clean.foot': 'Hum sirf mehfooz cheezein hataate hain. Aap ki personal files ko kabhi nahi chhua jata.',
+            'clean.done': '{0} saaf ho gaya.',
+            'boost.tab': 'Unlimited booster',
+            'boost.title': 'Unlimited Time Booster',
+            'boost.lead': 'Memory boost aur temp files ki safai baar baar - koi time limit nahi. Aik dafa on karein to window band karne ke baad bhi background mein chalta rehta hai.',
+            'boost.off': 'booster band hai',
+            'boost.on': 'booster chal raha hai',
+            'boost.headline': 'Aik click. Unlimited boosts.',
+            'boost.sub': 'Turant safai ke liye Boost now dabaiye, ya background booster on kar ke chhor dein - yeh kabhi expire nahi hota.',
+            'boost.subOn': 'Background mein kaam kar raha hai. Zyon band karein, yeh chalta rahega.',
+            'boost.now': 'Boost now',
+            'boost.turnOn': 'Background booster on karein',
+            'boost.turnOff': 'Background booster band karein',
+            'boost.cycles': 'Boosts mukammal',
+            'boost.freed': 'Booster ne free kiya',
+            'boost.ram': 'Abhi free memory',
+            'boost.uptime': 'Chal raha hai',
+            'boost.last': 'Aakhri boost',
+            'boost.does': 'BOOSTER KYA KARTA HAI',
+            'boost.d1': 'Har app ki working memory trim karta hai (RAM foran free).',
+            'boost.d2': 'Aik ghante se purani temp files hataata hai - aap ke documents kabhi nahi.',
+            'boost.d3': 'Har chand minute DNS cache flush karta hai taake games tez connect hon.',
+            'boost.d4': 'Hamesha dohrata hai - koi timer, koi expiry, free.',
+            'boost.bg': 'BACKGROUND MODE',
+            'boost.b1': 'Zyon band karne ke baad bhi chalta rehta hai (chhupa PowerShell worker).',
+            'boost.b2': 'Jab tak aap yahan ya tray se "Stop" na karein, chalta rehta hai.',
+            'boost.b3': 'Wapas aane par apni live status yahan dikhata hai.',
+            'boost.b4': 'Koi kharcha nahi - yeh Windows ka PowerShell hai jo pehle se maujood hai.',
+            'boost.started': 'Background booster on - unlimited time.',
+            'boost.stopped': 'Background booster band.',
+            'boost.boosted': 'Boost mukammal. {0} free hua.',
+            'diag.tabDiag': 'Diagnostics',
+            'diag.tabInfo': 'Info',
+            'diag.tabBench': 'Benchmark',
+            'diag.title': 'PC Diagnosis',
+            'diag.again': 'Dobara check karein',
+            'diag.fixAll': 'Sab fix karein',
+            'diag.grade': 'Aap ke PC ka grade',
+            'diag.important': 'Important',
+            'diag.headsUp': 'Dhyan dein',
+            'diag.upToDate': 'Theek hai',
+            'diag.foot': 'Har fix purani value yaad rakhta hai aur "Kya badla" se wapas ho sakta hai.',
+            'diag.waiting': 'Pehle analysis ka intezar…',
+            'diag.analysing': 'Aap ka PC check ho raha hai…',
+            'diag.done': 'Analysis mukammal - {0} cheezein behtar ho sakti hain.',
+            'diag.allGood': 'Sab theek lag raha hai.',
+            'diag.need': '{0} cheezein behtar ho sakti hain.',
+            'diag.issue': 'masla',
+            'diag.issues': 'masle',
+            'diag.allgood': 'Sab theek',
+            'diag.fix': 'Fix',
+            'diag.ok': 'Theek hai',
+            'diag.importantTag': 'Important',
+            'diag.headsUpTag': 'Dhyan dein',
+            'bench.tab': 'Benchmark',
             'bench.title': 'Benchmark',
-            'bench.lead': 'CPU, memory aur disk ka asli test. Optimize ke baad dobara chalayein aur compare karein.',
+            'bench.lead': 'CPU, memory aur disk ka asli test - chund second. Optimize ke baad dobara chalayein.',
+            'bench.start': 'Benchmark shuru karein',
             'bench.score': 'SCORE',
             'bench.note': 'Abhi naapa nahi gaya',
-            'bench.start': 'Benchmark shuru karein',
-            'bench.running': 'Benchmark chal raha hai\u2026',
+            'bench.running': 'Benchmark chal raha hai…',
             'bench.done': 'Mukammal - optimize ke baad dobara chalayein',
-            'bench.best': 'Ab tak ka behtareen score: {0}',
             'bench.cpu': 'CPU',
             'bench.memory': 'Memory',
             'bench.write': 'Disk write',
@@ -486,12 +446,10 @@
             'chg.freed': '{0} free hua',
             'common.cancel': 'Cancel',
             'common.ok': 'Aage barhein',
-            'common.clean': 'Saaf karein',
-            'log.empty': 'Abhi kuch nahi.',
-            'log.wait': 'Engine ka intezar\u2026',
             'act.quickboost': 'Smart optimize',
             'act.clean': 'Junk saaf hua',
             'act.ramtrim': 'Memory trim hui',
+            'act.boost': 'Booster cycle',
             'act.dnsflush': 'DNS cache flush hua',
             'act.powerplan.high': 'Power plan high performance',
             'act.powerplan.balanced': 'Power plan balanced',
@@ -504,26 +462,25 @@
             'act.visualfx.performance': 'Visual effects performance par',
             'act.visualfx.default': 'Visual effects default par',
             'act.restorepoint': 'Restore point bana',
-            'act.ping': 'Latency test hua',
             'act.benchmark': 'Benchmark chala',
             'act.diskopt': 'System drive optimize hui',
             'act.repair': 'System files repair huin',
+            'act.deepclean': 'Windows deep cleanup',
             'msg.error': 'Yeh kaam nahi hua. Administrator ke tor par chala kar dobara koshish karein.',
             'msg.busy': 'Ek kaam abhi chal raha hai. Zara intezar karein.',
             'msg.done': 'Ho gaya.',
-            'msg.scanning': 'PC scan ho raha hai\u2026',
             'msg.elevate': 'Administrator ke tor par restart karein?',
             'msg.elevateBody': 'Windows ijazat mangega. Gehri safai aur tweaks ke liye zaroori hai.',
             'msg.confirm': 'Yeh tabdeeli apply karein?',
-            'msg.confirmBody': 'Ise "Kya badla" tab se wapas kiya ja sakta hai.',
+            'msg.confirmBody': 'Ise "Kya badla" screen se wapas kiya ja sakta hai.',
             'msg.undo': 'Yeh tabdeeli wapas karein?',
             'msg.undoBody': 'Windows waisa hi ho jayega jaisa pehle tha.',
             'msg.undoDone': 'Tabdeeli wapas ho gayi.',
             'msg.cleared': 'List saaf ho gayi.',
             'msg.notAdmin': 'Limited mode: elevate karne ke liye Administrator chip par click karein.',
-            'msg.optimized': 'Smart optimize mukammal. {0} free hua.',
-            'msg.about': 'Zyon Optimizer {0} \u00b7 banane wala {1} \u00b7 sab ke liye free',
-            'msg.tray': 'Zyon tray mein chal raha rahega. Wapas aane ke liye us ke icon par click karein.'
+            'msg.tray': 'Zyon tray mein chal raha rahega. Wapas aane ke liye icon par click karein.',
+            'msg.about': 'Zyon Optimizer {0} · banane wala {1} · sab ke liye free',
+            'msg.scan': 'PC scan ho raha hai…'
         }
     };
 
@@ -537,7 +494,7 @@
         return value;
     }
 
-    /* ------------------------------------------------------------ dom helpers */
+    /* ------------------------------------------------------------ dom */
     function $(id) { return document.getElementById(id); }
 
     function addClass(el, cls) {
@@ -582,7 +539,7 @@
         for (var i = 0; i < list.length; i++) { fn(list[i], i); }
     }
 
-    /* ------------------------------------------------------------ formatting */
+    /* ------------------------------------------------------------ format */
     function fmtBytes(bytes) {
         var b = Number(bytes) || 0;
         if (b <= 0) { return '0 B'; }
@@ -592,47 +549,16 @@
         return Math.round(b) + ' B';
     }
 
-    function totalJunk(junk) {
-        if (!junk) { return 0; }
-        var sum = 0;
-        for (var key in junk) {
-            if (junk.hasOwnProperty(key)) { sum += Number(junk[key]) || 0; }
-        }
-        return sum;
+    function fmtDuration(ms) {
+        var secs = Math.floor((Number(ms) || 0) / 1000);
+        if (secs < 60) { return secs + 's'; }
+        var mins = Math.floor(secs / 60);
+        if (mins < 60) { return mins + 'm ' + (secs % 60) + 's'; }
+        var hours = Math.floor(mins / 60);
+        return hours + 'h ' + (mins % 60) + 'm';
     }
 
     function pad2(n) { return n < 10 ? '0' + n : '' + n; }
-
-    /* ------------------------------------------------------------ toasts / modal */
-    function toast(message, isError) {
-        var host = $('toasts');
-        if (!host) { return; }
-        var box = document.createElement('div');
-        box.className = 'toast' + (isError ? ' err' : '');
-        box.innerHTML = '<span class="ico">' + iconSvg(isError ? 'alert' : 'check', 16) +
-            '</span><span>' + message + '</span>';
-        host.appendChild(box);
-        window.setTimeout(function () {
-            addClass(box, 'out');
-            window.setTimeout(function () {
-                if (box.parentNode) { box.parentNode.removeChild(box); }
-            }, 300);
-        }, 4000);
-    }
-
-    var modalCallback = null;
-
-    function askConfirm(title, body, onOk) {
-        setText($('modalTitle'), title);
-        setText($('modalBody'), body);
-        modalCallback = onOk;
-        removeClass($('modal'), 'hidden');
-    }
-
-    function closeModal() {
-        addClass($('modal'), 'hidden');
-        modalCallback = null;
-    }
 
     /* ------------------------------------------------------------ files */
     function readFile(path) {
@@ -676,6 +602,18 @@
         } catch (e) { return false; }
     }
 
+    function logError(text) {
+        try {
+            var d = new Date();
+            var line = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+                ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()) +
+                '  ' + text + '\r\n';
+            var f = fso.OpenTextFile(LOG_FILE, 8, true);
+            f.Write(line);
+            f.Close();
+        } catch (e) { }
+    }
+
     function saveSettings() { writeFile(SETTINGS_FILE, 'lang=' + state.lang + '\r\n'); }
 
     function loadSettings() {
@@ -688,6 +626,37 @@
                 state.lang = parts[1];
             }
         }
+    }
+
+    /* ------------------------------------------------------------ toasts */
+    function toast(message, isError) {
+        var host = $('toasts');
+        if (!host) { return; }
+        var box = document.createElement('div');
+        box.className = 'toast' + (isError ? ' err' : '');
+        box.innerHTML = '<span class="ico">' + iconSvg(isError ? 'alert' : 'check', 15) +
+            '</span><span>' + message + '</span>';
+        host.appendChild(box);
+        window.setTimeout(function () {
+            addClass(box, 'out');
+            window.setTimeout(function () {
+                if (box.parentNode) { box.parentNode.removeChild(box); }
+            }, 320);
+        }, 4200);
+    }
+
+    var modalCallback = null;
+
+    function askConfirm(title, body, onOk) {
+        setText($('modalTitle'), title);
+        $('modalBody').innerHTML = body;
+        modalCallback = onOk;
+        removeClass($('modal'), 'hidden');
+    }
+
+    function closeModal() {
+        addClass($('modal'), 'hidden');
+        modalCallback = null;
     }
 
     /* ------------------------------------------------------------ history */
@@ -771,11 +740,10 @@
         var total = 0;
         var started = new Date().getTime();
         var finished = false;
-        var patience = o.patience || 25000;
+        var patience = o.patience || 30000;
 
-        if (o.log) { clearLog(o.log); }
         if (o.bar) { setBar(o.bar, 0); }
-        if (o.status) { setText($(o.status), t('log.wait')); }
+        if (o.status) { setText($(o.status), ''); }
 
         function handleLine(line) {
             if (!line) { return; }
@@ -785,7 +753,8 @@
             if (kind === 'LOG') {
                 if (o.log) { appendLog(o.log, parts.slice(1).join('|')); }
             } else if (kind === 'STEP') {
-                if (o.log && parts[3]) { appendLog(o.log, actionLabel(parts[1], '') + ': ' + parts[3]); }
+                if (o.status && parts[3]) { setText($(o.status), parts[3]); }
+                if (o.log && parts[3]) { appendLog(o.log, parts[1] + ': ' + parts[3]); }
             } else if (kind === 'PCT') {
                 var pct = parseInt(parts[1], 10);
                 if (!isNaN(pct) && pct >= 0 && o.bar) { setBar(o.bar, pct); }
@@ -804,6 +773,7 @@
             state.busy = false;
             if (o.bar) { setBar(o.bar, ok ? 100 : 0); }
             if (!ok) {
+                logError('action ' + action + ' failed: ' + (message || 'unknown'));
                 if (o.status) { setText($(o.status), t('msg.error')); }
                 if (o.quiet !== true) { toast(t('msg.error'), true); }
             } else if (o.doneKey) {
@@ -843,29 +813,22 @@
         el.style.width = Math.max(0, Math.min(100, pct)) + '%';
     }
 
-    function clearLog(id) {
-        var el = $(id);
-        if (!el) { return; }
-        el.innerHTML = '<div class="ln empty">' + t('log.empty') + '</div>';
-    }
-
     function appendLog(id, text) {
         var el = $(id);
         if (!el) { return; }
-        while (el.firstChild && hasClass(el.firstChild, 'empty')) { el.removeChild(el.firstChild); }
         var ln = document.createElement('div');
         ln.className = 'ln';
         ln.innerText = text;
         el.appendChild(ln);
         el.scrollTop = el.scrollHeight;
-        while (el.childNodes.length > 300) { el.removeChild(el.firstChild); }
+        while (el.childNodes.length > 200) { el.removeChild(el.firstChild); }
     }
 
-    /* ------------------------------------------------------------ stats / live */
+    /* ------------------------------------------------------------ stats */
     function getStats(quiet, callback) {
         if (state.statsBusy) {
             state.statsPending = true;
-            if (callback) { window.setTimeout(function () { callback(state.stats); }, 600); }
+            if (callback) { window.setTimeout(function () { callback(state.stats); }, 700); }
             return;
         }
         state.statsBusy = true;
@@ -892,12 +855,14 @@
                     return;
                 }
             }
-            if (tries > 400) {
+            if (tries > 450) {
                 window.clearInterval(timer);
                 state.statsBusy = false;
+                logError('stats.ps1 produced no JSON within 90s');
+                toast(t('msg.error'), true);
                 if (callback) { callback(null); }
             }
-        }, 220);
+        }, 200);
     }
 
     function getLive() {
@@ -920,113 +885,124 @@
                     return;
                 }
             }
-            if (tries > 50) { window.clearInterval(timer); state.liveBusy = false; }
+            if (tries > 60) { window.clearInterval(timer); state.liveBusy = false; }
         }, 170);
     }
 
-    /* ------------------------------------------------------------ sphere */
-    function makeSphere(canvas) {
+    /* ==========================================================================
+       THE DIAL  -  the clock-circle animation from the original app.
+       Ring of 64 radial ticks, clockwise from 12 o'clock, bright ticks for the
+       current value, a soft comet glow on the head that keeps breathing.
+       ========================================================================== */
+    var dials = {};
+
+    function dialInit(id) {
+        var canvas = $(id);
         if (!canvas || !canvas.getContext) { return null; }
-        var ctx = canvas.getContext('2d');
-        var W = canvas.width, H = canvas.height;
-        var points = [], count = 520, golden = Math.PI * (3 - Math.sqrt(5));
-        for (var i = 0; i < count; i++) {
-            var y = 1 - (i / (count - 1)) * 2;
-            var r = Math.sqrt(Math.max(0, 1 - y * y));
-            var th = golden * i;
-            points.push({ x: Math.cos(th) * r, y: y, z: Math.sin(th) * r });
-        }
-        var angle = 0;
-        return function () {
-            ctx.clearRect(0, 0, W, H);
-            var cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.44;
-            angle += 0.008;
-            var ca = Math.cos(angle), sa = Math.sin(angle);
-            for (var i = 0; i < points.length; i++) {
-                var p = points[i];
-                var x = p.x * ca - p.z * sa;
-                var z = p.x * sa + p.z * ca;
-                var depth = (z + 1) / 2;
-                var size = 0.8 + depth * 1.7;
-                ctx.fillStyle = 'rgba(255,255,255,' + (0.16 + depth * 0.84).toFixed(3) + ')';
-                ctx.fillRect(cx + x * R - size / 2, cy + p.y * R - size / 2, size, size);
-            }
+        var d = {
+            canvas: canvas,
+            ctx: canvas.getContext('2d'),
+            value: 0,
+            target: 0,
+            phase: 0,
+            color: '255,255,255'
         };
+        dials[id] = d;
+        return d;
     }
 
-    var sphereA = null, sphereB = null;
+    function dialDraw(d) {
+        var ctx = d.ctx;
+        var W = d.canvas.width;
+        var H = d.canvas.height;
+        var cx = W / 2;
+        var cy = H / 2;
+        var outer = Math.min(W, H) / 2 - 18;
+        var ticks = 64;
+        var pct = Math.max(0, Math.min(100, d.value));
+        var active = Math.round((pct / 100) * ticks);
 
-    function startSpheres() {
-        sphereA = makeSphere($('sphere'));
-        sphereB = makeSphere($('sphere2'));
-        window.setInterval(function () {
-            if (state.view !== 'optimize') { return; }
-            if (state.stage === 'landing' && sphereA) { sphereA(); }
-            else if (state.stage !== 'landing' && sphereB) { sphereB(); }
-        }, 45);
-    }
-
-    /* ------------------------------------------------------------ gauge */
-    function drawGauge(score) {
-        var canvas = $('gauge');
-        if (!canvas || !canvas.getContext) { return; }
-        var ctx = canvas.getContext('2d');
-        var W = canvas.width, H = canvas.height;
-        var cx = W / 2, cy = H / 2, rOuter = W / 2 - 6;
         ctx.clearRect(0, 0, W, H);
 
-        var startAngle = Math.PI * 0.75;
-        var sweep = Math.PI * 1.5;
-        var ticks = 44;
-        var filled = Math.round((score / 100) * ticks);
-
+        /* ticks: dim short ones for the rest, bright longer ones for the value */
         for (var i = 0; i < ticks; i++) {
-            var a = startAngle + (i / (ticks - 1)) * sweep;
-            var inner = rOuter - (i < filled ? 16 : 10);
-            var x1 = cx + Math.cos(a) * inner;
-            var y1 = cy + Math.sin(a) * inner;
-            var x2 = cx + Math.cos(a) * rOuter;
-            var y2 = cy + Math.sin(a) * rOuter;
-
+            var angle = (-Math.PI / 2) + (i / ticks) * Math.PI * 2;
+            var isOn = i < active;
+            var fromHead = active - i;
+            var len = isOn ? 10 : 5;
+            var alpha = isOn ? 0.90 : 0.17;
+            if (isOn && fromHead <= 3) { alpha = 1.0; }
+            var r1 = outer - len;
+            var r2 = outer;
             ctx.beginPath();
-            ctx.moveTo(x1, y1);
-            ctx.lineTo(x2, y2);
-            ctx.lineWidth = 1.8;
+            ctx.moveTo(cx + Math.cos(angle) * r1, cy + Math.sin(angle) * r1);
+            ctx.lineTo(cx + Math.cos(angle) * r2, cy + Math.sin(angle) * r2);
+            ctx.lineWidth = (isOn && fromHead <= 3) ? 2.1 : 1.6;
             ctx.lineCap = 'round';
-            ctx.strokeStyle = i < filled ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.14)';
+            ctx.strokeStyle = 'rgba(' + d.color + ',' + alpha.toFixed(3) + ')';
             ctx.stroke();
         }
 
-        // small arrow head at the end of the filled arc
-        if (filled > 0 && filled < ticks) {
-            var endAngle = startAngle + ((filled - 0.5) / (ticks - 1)) * sweep;
-            var ax = cx + Math.cos(endAngle) * (rOuter + 7);
-            var ay = cy + Math.sin(endAngle) * (rOuter + 7);
+        /* comet head: soft bloom + bright dot, breathing slowly */
+        if (active > 0 && active < ticks) {
+            var breath = 0.6 + 0.4 * Math.sin(d.phase);
+            var headAngle = (-Math.PI / 2) + ((active - 0.5) / ticks) * Math.PI * 2;
+            var hx = cx + Math.cos(headAngle) * (outer - 2);
+            var hy = cy + Math.sin(headAngle) * (outer - 2);
+            var radius = 17 + breath * 6;
+
+            var glow = ctx.createRadialGradient(hx, hy, 0, hx, hy, radius);
+            glow.addColorStop(0, 'rgba(' + d.color + ',' + (0.26 * breath).toFixed(3) + ')');
+            glow.addColorStop(0.45, 'rgba(' + d.color + ',' + (0.10 * breath).toFixed(3) + ')');
+            glow.addColorStop(1, 'rgba(' + d.color + ',0)');
             ctx.beginPath();
-            ctx.arc(ax, ay, 2.6, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(255,255,255,0.95)';
+            ctx.arc(hx, hy, radius, 0, Math.PI * 2);
+            ctx.fillStyle = glow;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(hx, hy, 2.1, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(' + d.color + ',0.98)';
             ctx.fill();
         }
     }
 
-    /* ------------------------------------------------------------ score / health */
-    function healthScore(s) {
-        if (!s) { return 0; }
-        var score = 100;
-        var junkGb = totalJunk(s.junk) / 1073741824;
-        score -= Math.min(24, junkGb * 6);
-        score -= Math.max(0, (s.ramUsedPct || 0) - 55) * 0.42;
-        var disk = sysDisk(s);
-        score -= Math.max(0, ((disk ? disk.usedPct : 0) - 72)) * 0.45;
-        score -= Math.min(10, (s.startupCount || 0) * 0.9);
-        if (!s.telemetryOff) { score -= 4; }
-        if (s.hibernate) { score -= 3; }
-        var plan = (s.powerPlan || '').toLowerCase();
-        if (plan.indexOf('balanced') >= 0) { score -= 5; }
-        if (!s.admin) { score -= 0; }
-        if (score < 12) { score = 12; }
-        if (score > 100) { score = 100; }
-        return Math.round(score);
+    function dialSet(id, value) {
+        var d = dials[id] || dialInit(id);
+        if (!d) { return; }
+        d.target = Math.max(0, Math.min(100, value));
+    }
+
+    function dialTick() {
+        for (var key in dials) {
+            if (!dials.hasOwnProperty(key)) { continue; }
+            var d = dials[key];
+            if (!d.canvas || !d.canvas.getContext) { continue; }
+            var diff = d.target - d.value;
+            if (Math.abs(diff) > 0.25) {
+                d.value += diff * 0.085;
+            } else if (d.value !== d.target) {
+                d.value = d.target;
+            }
+            d.phase += 0.12;
+            if (d.phase > Math.PI * 2) { d.phase -= Math.PI * 2; }
+            dialDraw(d);
+            if (key === 'dial') {
+                setText($('healthValue'), Math.round(d.value) + '%');
+            }
+        }
+    }
+
+    /* ==========================================================================
+       HEALTH  -  score + rows
+       ========================================================================== */
+    function totalJunk(junk) {
+        if (!junk) { return 0; }
+        var sum = 0;
+        for (var k in junk) {
+            if (junk.hasOwnProperty(k) && k !== 'deep') { sum += Number(junk[k]) || 0; }
+        }
+        return sum;
     }
 
     function sysDisk(s) {
@@ -1037,102 +1013,159 @@
         return s.disks[0];
     }
 
+    function healthScore(s) {
+        if (!s) { return 0; }
+        var score = 100;
+        var junkGb = totalJunk(s.junk) / 1073741824;
+        score -= Math.min(22, junkGb * 3.5);
+        score -= Math.max(0, (s.ramUsedPct || 0) - 55) * 0.42;
+        var disk = sysDisk(s);
+        score -= Math.max(0, ((disk ? disk.usedPct : 0) - 72)) * 0.4;
+        score -= Math.min(9, (s.startupCount || 0) * 0.7);
+        if (!s.telemetryOff) { score -= 3; }
+        if (s.hibernate) { score -= 3; }
+        var plan = (s.powerPlan || '').toLowerCase();
+        if (plan.indexOf('balanced') >= 0) { score -= 5; }
+        if (score < 10) { score = 10; }
+        if (score > 100) { score = 100; }
+        return Math.round(score);
+    }
+
     function healthRows(s) {
         var rows = [];
         var junk = totalJunk(s.junk);
+        var disk = sysDisk(s);
         var plan = (s.powerPlan || '').toLowerCase();
         var high = plan.indexOf('high') >= 0 || plan.indexOf('performance') >= 0;
 
-        rows.push({ icon: 'broom', key: 'health.junk', warn: junk > 500 * 1048576,
-            text: fmtBytes(junk), goto: 'cleaner' });
-        rows.push({ icon: 'ram', key: 'health.ram', warn: (s.ramUsedPct || 0) >= 75,
-            text: (s.ramUsedPct || 0) + '%', goto: 'speed' });
-        rows.push({ icon: 'spark', key: 'health.startup', warn: (s.startupCount || 0) > 8,
-            text: (s.startupCount || 0) + ' apps', goto: 'speed' });
-        rows.push({ icon: 'shield', key: 'health.telemetry', warn: !s.telemetryOff,
-            text: s.telemetryOff ? t('health.ok') : t('health.warn'), goto: 'privacy' });
-        rows.push({ icon: 'bolt', key: 'health.power', warn: !high,
-            text: s.powerPlan || '--', goto: 'speed' });
-        rows.push({ icon: 'moon', key: 'health.hibernate', warn: !!s.hibernate,
-            text: s.hibernate ? t('health.warn') : t('health.ok'), goto: 'privacy' });
+        rows.push({
+            icon: 'broom', key: 'Junk files', goto: 'cleanup',
+            state: junk > 800 * 1048576 ? 'warn' : 'ok',
+            text: junk > 800 * 1048576 ? fmtBytes(junk) : t('diag.ok')
+        });
+        rows.push({
+            icon: 'ram', key: 'Memory', goto: 'booster',
+            state: (s.ramUsedPct || 0) >= 75 ? 'warn' : 'ok',
+            text: (s.ramUsedPct || 0) + '%'
+        });
+        rows.push({
+            icon: 'power', key: 'Lean startup', goto: 'diagnosis',
+            state: (s.startupCount || 0) > 8 ? 'warn' : 'ok',
+            text: (s.startupCount || 0) + ' apps'
+        });
+        rows.push({
+            icon: 'shield', key: 'Telemetry', goto: 'diagnosis',
+            state: s.telemetryOff ? 'ok' : 'warn',
+            text: s.telemetryOff ? t('diag.ok') : 'On'
+        });
+        rows.push({
+            icon: 'bolt', key: 'Power plan', goto: 'diagnosis',
+            state: high ? 'ok' : 'warn',
+            text: s.powerPlan || '--'
+        });
         return rows;
     }
 
-    function renderDashboard(s) {
+    function gradeFor(score) {
+        if (score >= 90) { return { letter: 'A', cls: 'good', text: 'Excellent' }; }
+        if (score >= 78) { return { letter: 'B', cls: 'good', text: 'Good' }; }
+        if (score >= 62) { return { letter: 'C', cls: 'mid', text: 'Could be better' }; }
+        if (score >= 45) { return { letter: 'D', cls: '', text: 'Needs attention' }; }
+        return { letter: 'E', cls: '', text: 'Needs attention' };
+    }
+
+    function renderHome(s) {
         var score = healthScore(s);
+        var grade = gradeFor(score);
+
+        dialSet('dial', score);
         setText($('healthValue'), score + '%');
-        setText($('healthLabel'), score >= 70 ? t('mypc.looksGood') : t('mypc.couldBeBetter'));
-        setText($('healthPoints'), t('mypc.points', Math.max(0, 100 - score)));
+        setText($('healthLabel'), score >= 70 ? t('home.looksGood') : t('home.couldBeBetter'));
+        setText($('healthPoints'), '→ ' + t('home.points', Math.max(0, 100 - score)));
         setBar('scoreTrack', score);
-        drawGauge(score);
 
         var rows = healthRows(s);
         var warn = 0;
-        for (var i = 0; i < rows.length; i++) { if (rows[i].warn) { warn++; } }
-        setText($('healthMeta'), t('mypc.upToDate', rows.length - warn, rows.length));
+        for (var i = 0; i < rows.length; i++) { if (rows[i].state !== 'ok') { warn++; } }
+        setText($('healthMeta'), t('home.upToDate', rows.length - warn, rows.length));
 
-        var host = $('healthRows');
         var html = '';
         for (var j = 0; j < rows.length; j++) {
             var r = rows[j];
             html += '<div class="hrow" data-goto="' + r.goto + '">' +
-                '<span class="ico">' + iconSvg(r.icon, 15) + '</span>' +
-                '<span class="name">' + t(r.key) + '</span>' +
-                '<span class="state ' + (r.warn ? 'warn' : 'ok') + '">' + r.text + '</span>' +
-                '<span class="fix">' + (r.warn ? t('mypc.fix') : '') + '</span></div>';
+                '<span class="ico">' + iconSvg(r.icon, 14) + '</span>' +
+                '<span class="name">' + r.key + '</span>' +
+                '<span class="state ' + r.state + '">' + r.text + '</span>' +
+                '<span class="fix">' + (r.state !== 'ok' ? t('home.fix') : '') + '</span></div>';
         }
-        host.innerHTML = html;
-
-        each(host.querySelectorAll('.hrow'), function (row) {
+        $('healthRows').innerHTML = html;
+        each($('healthRows').querySelectorAll('.hrow'), function (row) {
             onClick(row, function () { switchView(row.getAttribute('data-goto')); });
         });
+
+        renderDiagnosis(s);
     }
 
     /* ------------------------------------------------------------ cleaner */
     var CLEAN_ITEMS = [
-        { id: 'temp', icon: 'folder', key: 'clean.temp', sub: 'clean.tempSub', junk: 'temp', on: true },
-        { id: 'temp-win', icon: 'folder', key: 'clean.temp-win', sub: 'clean.temp-winSub', junk: 'tempwin', on: true },
-        { id: 'updates', icon: 'download', key: 'clean.updates', sub: 'clean.updatesSub', junk: 'updates', on: true },
-        { id: 'delivery', icon: 'cloud', key: 'clean.delivery', sub: 'clean.deliverySub', junk: 'delivery', on: true },
-        { id: 'thumbs', icon: 'image', key: 'clean.thumbs', sub: 'clean.thumbsSub', junk: 'thumbs', on: true },
-        { id: 'recycle', icon: 'trash', key: 'clean.recycle', sub: 'clean.recycleSub', junk: 'recycle', on: true },
-        { id: 'dumps', icon: 'alert', key: 'clean.dumps', sub: 'clean.dumpsSub', junk: 'dumps', on: true },
-        { id: 'inetcache', icon: 'globe', key: 'clean.inetcache', sub: 'clean.inetcacheSub', junk: 'inetcache', on: true },
-        { id: 'prefetch', icon: 'zap', key: 'clean.prefetch', sub: 'clean.prefetchSub', junk: 'prefetch', on: false }
+        { group: 'system', id: 'cache', icon: 'cloud', key: 'clean.cache', sub: 'clean.cacheSub', on: true },
+        { group: 'system', id: 'temp', icon: 'folder', key: 'clean.temp', sub: 'clean.tempSub', on: true },
+        { group: 'system', id: 'logs', icon: 'terminal', key: 'clean.logs', sub: 'clean.logsSub', on: true },
+        { group: 'system', id: 'recycle', icon: 'trash', key: 'clean.recycle', sub: 'clean.recycleSub', on: false, perm: true },
+        { group: 'apps', id: 'browser', icon: 'globe', key: 'clean.browser', sub: 'clean.browserSub', on: true },
+        { group: 'apps', id: 'discord', icon: 'image', key: 'clean.discord', sub: 'clean.discordSub', on: true },
+        { group: 'apps', id: 'steamlogs', icon: 'list', key: 'clean.steam', sub: 'clean.steamSub', on: true },
+        { group: 'apps', id: 'crash', icon: 'alert', key: 'clean.crash', sub: 'clean.crashSub', on: true },
+        { group: 'apps', id: 'oldwindows', icon: 'windows', key: 'clean.old', sub: 'clean.oldSub', on: false, perm: true }
     ];
 
-    function renderCleaner(s) {
+    function cleanItemHtml(item, size) {
+        var on = state.cleaner[item.id];
+        var amount = size > 0 ? fmtBytes(size) : t('clean.nothing');
+        return '<div class="clean-item' + (on ? ' on' : '') + (size > 0 ? '' : ' empty') +
+            '" data-clean="' + item.id + '">' +
+            '<span class="ic">' + iconSvg(item.icon, 14) + '</span>' +
+            '<div class="body"><b>' + t(item.key) +
+            (item.perm ? '<span class="chip-perm">PERMANENT</span>' : '') + '</b>' +
+            '<small>' + t(item.sub) + '</small>' +
+            '<div class="amount' + (size > 0 ? '' : ' none') + '">' + amount + '</div></div>' +
+            '<span class="tick"></span></div>';
+    }
+
+    function renderCleanup(s) {
         var junk = (s && s.junk) || {};
-        var host = $('cleanGrid');
-        var html = '';
+        var sysHtml = '';
+        var appHtml = '';
         var total = 0;
+        var count = 0;
 
         for (var i = 0; i < CLEAN_ITEMS.length; i++) {
             var item = CLEAN_ITEMS[i];
-            var size = Number(junk[item.junk]) || 0;
             if (state.cleaner[item.id] === undefined) { state.cleaner[item.id] = item.on; }
-            if (state.cleaner[item.id]) { total += size; }
-            html += '<div class="clean-item' + (state.cleaner[item.id] ? ' on' : '') +
-                '" data-clean="' + item.id + '">' +
-                '<div class="row1"><span class="ico">' + iconSvg(item.icon, 15) + '</span>' +
-                '<b>' + t(item.key) + '</b><span class="tick"></span></div>' +
-                '<div class="size">' + fmtBytes(size) + '</div>' +
-                '<small>' + t(item.sub) + '</small></div>';
+            var size = Number(junk[item.id]) || 0;
+            if (state.cleaner[item.id]) { total += size; count++; }
+            if (item.group === 'system') { sysHtml += cleanItemHtml(item, size); }
+            else { appHtml += cleanItemHtml(item, size); }
         }
-        host.innerHTML = html;
-        setText($('cleanTotal'), fmtBytes(total));
 
-        each(host.querySelectorAll('.clean-item'), function (node) {
-            onClick(node, function () {
-                var id = node.getAttribute('data-clean');
-                state.cleaner[id] = !state.cleaner[id];
-                if (state.cleaner[id]) { addClass(node, 'on'); } else { removeClass(node, 'on'); }
-                renderCleaner(state.stats);
-            });
-        });
+        $('cleanSystem').innerHTML = sysHtml;
+        $('cleanApps').innerHTML = appHtml;
+        setText($('cleanTotal'), fmtBytes(total));
+        setText($('cleanCount'), '(' + count + ')');
+
+        var rows = document.querySelectorAll('.clean-item');
+        for (var j = 0; j < rows.length; j++) {
+            (function (node) {
+                onClick(node, function () {
+                    var id = node.getAttribute('data-clean');
+                    state.cleaner[id] = !state.cleaner[id];
+                    renderCleanup(state.stats);
+                });
+            })(rows[j]);
+        }
     }
 
-    function selectedCleaners() {
+    function selectedCleanIds() {
         var out = [];
         for (var i = 0; i < CLEAN_ITEMS.length; i++) {
             if (state.cleaner[CLEAN_ITEMS[i].id]) { out.push(CLEAN_ITEMS[i].id); }
@@ -1141,45 +1174,316 @@
     }
 
     function runCleaner() {
-        var ids = selectedCleaners();
+        var ids = selectedCleanIds();
         if (!ids.length) { return; }
         runAction('clean', ids.join(','), {
             bar: 'cleanBar',
             status: 'cleanStatus',
             quiet: true,
+            patience: 120000,
             onDone: function (ok, total) {
                 if (ok) {
                     pushHistory('clean', ids.join(','), total, '', '');
-                    toast(t('msg.optimized', fmtBytes(total)), false);
+                    toast(t('clean.done', fmtBytes(total)), false);
+                    getStats(true);
                 }
             }
         });
     }
 
-    /* ------------------------------------------------------------ startup */
-    function renderStartup(s) {
-        var host = $('startupList');
-        if (!host) { return; }
-        var items = (s && s.startup) || [];
-        if (!items.length) {
-            host.innerHTML = '<div class="empty-state">' + t('speed.noStartup') + '</div>';
+    function runDeepClean() {
+        runAction('deepclean', '', {
+            bar: 'cleanBar',
+            status: 'cleanStatus',
+            quiet: true,
+            patience: 600000,
+            onDone: function (ok, total) {
+                if (ok) {
+                    pushHistory('deepclean', '', total, '', '');
+                    toast(t('clean.done', fmtBytes(total)), false);
+                }
+            }
+        });
+    }
+
+    /* ------------------------------------------------------------ diagnosis */
+    function buildIssues(s) {
+        var out = [];
+        if (!s) { return out; }
+        var junk = totalJunk(s.junk);
+        var disk = sysDisk(s);
+        var plan = (s.powerPlan || '').toLowerCase();
+        var high = plan.indexOf('high') >= 0 || plan.indexOf('performance') >= 0;
+
+        var storage = { title: 'Memory, disk and power', icon: 'disk', sub: 'Build and temp data that cost performance.', issues: [], ok: [] };
+        if (junk > 300 * 1048576) {
+            storage.issues.push({
+                title: 'Junk files piling up', tag: 'Important', level: 'bad',
+                text: fmtBytes(junk) + ' of cache, temp files, logs and crash reports can be removed safely.',
+                action: 'clean', arg: 'cache,temp,logs,browser,discord,steamlogs,crash', label: 'Fix'
+            });
+        } else {
+            storage.ok.push({ name: 'Junk files', text: fmtBytes(junk) });
+        }
+        if (disk && disk.usedPct >= 85) {
+            storage.issues.push({
+                title: 'System drive is almost full', tag: 'Important', level: 'bad',
+                text: 'Only ' + fmtBytes(disk.free) + ' free of ' + fmtBytes(disk.total) + '. Windows slows down badly below 10%.',
+                action: 'clean', arg: 'temp,logs,recycle,cache', label: 'Fix'
+            });
+        } else if (disk) {
+            storage.ok.push({ name: 'Disk space', text: fmtBytes(disk.free) + ' free' });
+        }
+        if ((s.ramUsedPct || 0) >= 70) {
+            storage.issues.push({
+                title: 'Memory is busy', tag: 'Heads up', level: 'warn',
+                text: s.ramUsedPct + '% of your RAM is in use. Trimming working sets frees it instantly.',
+                action: 'ramtrim', arg: '', label: 'Fix'
+            });
+        } else {
+            storage.ok.push({ name: 'Memory', text: (s.ramUsedPct || 0) + '% used' });
+        }
+        if (!high) {
+            storage.issues.push({
+                title: 'Power plan limiting the CPU', tag: 'Important', level: 'bad',
+                text: 'Your PC is on a power-saving plan - the CPU never reaches its max frequency.',
+                action: 'powerplan', arg: 'high', label: 'Fix'
+            });
+        } else {
+            storage.ok.push({ name: 'Power plan', text: s.powerPlan || 'High performance' });
+        }
+
+        var win = { title: 'Windows and privacy', icon: 'windows', sub: 'Settings that hold back FPS or send data out.', issues: [], ok: [] };
+        if (!s.telemetryOff) {
+            win.issues.push({
+                title: 'Telemetry is still on', tag: 'Heads up', level: 'warn',
+                text: 'Windows keeps reporting diagnostics data in the background.',
+                action: 'telemetry', arg: 'off', label: 'Fix'
+            });
+        } else {
+            win.ok.push({ name: 'Telemetry', text: 'Off' });
+        }
+        if (s.hibernate) {
+            win.issues.push({
+                title: 'Hibernation file is on', tag: 'Heads up', level: 'warn',
+                text: 'hiberfil.sys takes several GB on the system drive. Sleep still works without it.',
+                action: 'hibernate', arg: 'off', label: 'Fix'
+            });
+        } else {
+            win.ok.push({ name: 'Hibernation file', text: 'Off' });
+        }
+        if (Number(s.visualFx) !== 2) {
+            win.issues.push({
+                title: 'Heavy visual effects', tag: 'Heads up', level: 'warn',
+                text: 'Windows animations and shadows cost a few FPS in games.',
+                action: 'visualfx', arg: 'performance', label: 'Fix'
+            });
+        } else {
+            win.ok.push({ name: 'Visual effects', text: 'Performance' });
+        }
+        win.ok.push({ name: 'Advertising ID', text: s.adIdOff ? 'Off' : 'On' });
+
+        out.push(storage);
+        out.push(win);
+        return out;
+    }
+
+    function renderDiagnosis(s) {
+        if (!s) { return; }
+        var groups = buildIssues(s);
+        var important = 0;
+        var headsUp = 0;
+        var okCount = 0;
+        var html = '';
+        var totalIssues = 0;
+
+        for (var g = 0; g < groups.length; g++) {
+            var grp = groups[g];
+            for (var i = 0; i < grp.issues.length; i++) {
+                if (grp.issues[i].tag === 'Important') { important++; } else { headsUp++; }
+                totalIssues++;
+            }
+            okCount += grp.ok.length;
+
+            var tag = grp.issues.length
+                ? '<span class="tag ' + (grp.issues.length > 1 ? 'bad' : 'warn') + '">' +
+                  grp.issues.length + ' ' + (grp.issues.length > 1 ? t('diag.issues') : t('diag.issue')) + '</span>'
+                : '<span class="tag ok">' + t('diag.allgood') + '</span>';
+
+            html += '<div class="card"><div class="diag-head"><span class="ico">' + iconSvg(grp.icon, 14) + '</span>' +
+                '<b>' + grp.title + '</b>' + tag + '</div>' +
+                '<div class="diag-sub">' + grp.sub + '</div>';
+
+            for (var j = 0; j < grp.issues.length; j++) {
+                var iss = grp.issues[j];
+                html += '<div class="diag-issue">' +
+                    '<div class="ttl">' + iss.title +
+                    '<span class="tag ' + (iss.level === 'bad' ? 'bad' : 'warn') + '">' + iss.tag + '</span></div>' +
+                    '<p>' + iss.text + '</p>' +
+                    '<button class="btn-white small" data-fix="' + iss.action + '" data-arg="' + (iss.arg || '') + '">' +
+                    iss.label + '</button></div>';
+            }
+            for (var k = 0; k < grp.ok.length; k++) {
+                html += '<div class="drow"><span class="nm">' + grp.ok[k].name + '</span>' +
+                    '<span class="st ok">' + t('diag.ok') + '</span></div>';
+            }
+            html += '</div>';
+        }
+
+        $('diagCards').innerHTML = html;
+
+        var score = healthScore(s);
+        var grade = gradeFor(score);
+        var letter = $('gradeLetter');
+        letter.innerText = grade.letter;
+        letter.className = 'grade-letter ' + (grade.cls || '');
+        setText($('gradeText'), grade.text);
+        setText($('gradeSub'), totalIssues ? t('diag.need', totalIssues) : t('diag.allGood'));
+        setText($('countImportant'), important);
+        setText($('countHeadsUp'), headsUp);
+        setText($('countOk'), okCount);
+
+        var disk = sysDisk(s);
+        var kind = (s.mediaType || '').toUpperCase();
+        setText($('diagStrip'), 'Your PC: ' + (s.hostname || 'this PC') + ' · ' + (s.cpu || '--') +
+            ' · ' + fmtBytes(s.ramTotal || 0) + ' RAM' + (s.ramSpeed ? ' at ' + s.ramSpeed + ' MHz' : '') +
+            ' · Windows on ' + (kind === 'SSD' ? 'an SSD' : (kind === 'HDD' ? 'an HDD' : 'a ' + (kind || 'disk'))) +
+            (disk ? ' (' + fmtBytes(disk.free) + ' free)' : ''));
+
+        each($('diagCards').querySelectorAll('button[data-fix]'), function (btn) {
+            onClick(btn, function () {
+                var action = btn.getAttribute('data-fix');
+                var arg = btn.getAttribute('data-arg') || '';
+                askConfirm(t('msg.confirm'), t('msg.confirmBody'), function () {
+                    runAction(action, arg, {
+                        status: 'diagStatus',
+                        bar: 'diagBar',
+                        quiet: true,
+                        onDone: function (ok, size) {
+                            if (!ok) { return; }
+                            var undo = undoFor(action, arg);
+                            pushHistory(action, arg, size, undo ? undo[0] : '', undo ? undo[1] : '');
+                            toast(actionLabel(action, arg), false);
+                            getStats(true, function () { renderDiagnosis(state.stats); });
+                        }
+                    });
+                });
+            });
+        });
+
+        if (!state.scanning) {
+            setText($('diagLead'), totalIssues ? t('diag.done', totalIssues) : t('diag.allGood'));
+        }
+    }
+
+    function smartOptimize() {
+        switchView('diagnosis');
+        setText($('diagLead'), t('msg.scan'));
+        runAction('quickboost', '', {
+            bar: 'diagBar',
+            status: 'diagStatus',
+            quiet: true,
+            patience: 180000,
+            onDone: function (ok, total) {
+                if (!ok) { return; }
+                pushHistory('quickboost', '', total, '', '');
+                toast('Smart Optimization done. Freed ' + fmtBytes(total) + '.', false);
+                getStats(true, function () { renderDiagnosis(state.stats); });
+            }
+        });
+    }
+
+    function runScan() {
+        if (state.scanning) { return; }
+        state.scanning = true;
+        switchView('diagnosis');
+        setText($('diagLead'), t('diag.analysing'));
+        setBar('diagBar', 4);
+        var pct = 4;
+        var timer = window.setInterval(function () {
+            pct += 9;
+            if (pct > 92) { pct = 92; }
+            setBar('diagBar', pct);
+        }, 160);
+        getStats(true, function () {
+            window.clearInterval(timer);
+            setBar('diagBar', 100);
+            state.scanning = false;
+            renderDiagnosis(state.stats);
+            window.setTimeout(function () { setBar('diagBar', 0); }, 900);
+        });
+    }
+
+    /* ------------------------------------------------------------ booster */
+    function readBoost() {
+        var text = readFile(BOOST_FILE);
+        if (!text) { return null; }
+        try { return JSON.parse(text); } catch (e) { return null; }
+    }
+
+    function renderBooster(b) {
+        state.boost = b;
+        var on = !!(b && b.on);
+        var ramFreePct = 0;
+        if (b && b.ramFree && b.ramTotal) {
+            ramFreePct = Math.round((Number(b.ramFree) / Number(b.ramTotal)) * 100);
+        }
+
+        setText($('boostStateLabel'), on ? t('boost.on') : t('boost.off'));
+        setText($('boostSub'), on ? t('boost.subOn') : t('boost.sub'));
+        setText($('boostCycles'), String((b && b.cycles) || 0));
+        setText($('boostFreed'), fmtBytes((b && b.freed) || 0));
+        setText($('boostRam'), b && b.ramFree ? fmtBytes(b.ramFree) : '--');
+        setText($('boostUptime'), on && b && b.startedAt ? fmtDuration(new Date().getTime() - Number(b.startedAt)) : '--');
+        setText($('boostLast'), b && b.lastRun ? new Date(Number(b.lastRun)).toTimeString().substring(0, 5) : '--');
+        setText($('btnBoostToggle'), on ? t('boost.turnOff') : t('boost.turnOn'));
+
+        if (on) {
+            dialSet('boostDial', Math.max(4, Math.min(100, ramFreePct)));
+        } else {
+            dialSet('boostDial', 0);
+        }
+        setText($('boostPct'), on ? (ramFreePct + '%') : 'OFF');
+    }
+
+    function refreshBoost() {
+        renderBooster(readBoost());
+    }
+
+    function boostNow() {
+        setText($('boostStatus'), t('boost.now') + '…');
+        runAction('boost', '', {
+            status: 'boostStatus',
+            quiet: true,
+            patience: 120000,
+            onDone: function (ok, total) {
+                if (!ok) { return; }
+                toast(t('boost.boosted', fmtBytes(total)), false);
+                pushHistory('boost', '', total, '', '');
+                window.setTimeout(refreshBoost, 700);
+                getStats(true);
+            }
+        });
+    }
+
+    function boosterToggle() {
+        var b = readBoost();
+        if (b && b.on) {
+            runScript('booster.ps1', '-Stop');
+            toast(t('boost.stopped'), false);
+            window.setTimeout(refreshBoost, 900);
             return;
         }
-        var html = '';
-        for (var i = 0; i < items.length; i++) {
-            html += '<div class="row-item">' +
-                '<span class="ico">' + iconSvg('power', 15) + '</span>' +
-                '<div class="row-txt"><b>' + items[i].name + '</b>' +
-                '<small>' + (items[i].command || items[i].location || '') + '</small></div></div>';
-        }
-        host.innerHTML = html;
+        runScript('booster.ps1', '-Loop');
+        toast(t('boost.started'), false);
+        setText($('boostStatus'), t('boost.started'));
+        window.setTimeout(refreshBoost, 1200);
     }
 
     /* ------------------------------------------------------------ benchmark */
     function benchCell(label, value, unit) {
         return '<div class="bench-cell"><small>' + label + '</small><b>' + value +
-            (unit ? ' <span style="font-size:10px;color:#7c7c85;">' + unit + '</span>' : '') +
-            '</b></div>';
+            (unit ? ' <span>' + unit + '</span>' : '') + '</b></div>';
     }
 
     function drawWave(values) {
@@ -1189,35 +1493,29 @@
         var W = canvas.width, H = canvas.height;
         ctx.clearRect(0, 0, W, H);
         if (!values.length) { return; }
-
         var max = 1;
         for (var i = 0; i < values.length; i++) { if (values[i] > max) { max = values[i]; } }
-
         var stepX = W / Math.max(1, values.length - 1);
         var grad = ctx.createLinearGradient(0, 0, 0, H);
-        grad.addColorStop(0, 'rgba(255,255,255,0.35)');
+        grad.addColorStop(0, 'rgba(255,255,255,0.30)');
         grad.addColorStop(1, 'rgba(255,255,255,0.01)');
-
         ctx.beginPath();
         ctx.moveTo(0, H);
         for (var j = 0; j < values.length; j++) {
-            var x = j * stepX;
-            var y = H - (values[j] / max) * (H - 12) - 6;
-            ctx.lineTo(x, y);
+            ctx.lineTo(j * stepX, H - (values[j] / max) * (H - 14) - 7);
         }
         ctx.lineTo(W, H);
         ctx.closePath();
         ctx.fillStyle = grad;
         ctx.fill();
-
         ctx.beginPath();
         for (var k = 0; k < values.length; k++) {
             var px = k * stepX;
-            var py = H - (values[k] / max) * (H - 12) - 6;
+            var py = H - (values[k] / max) * (H - 14) - 7;
             if (k === 0) { ctx.moveTo(px, py); } else { ctx.lineTo(px, py); }
         }
-        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+        ctx.lineWidth = 1.6;
         ctx.stroke();
     }
 
@@ -1226,20 +1524,15 @@
         if (!text) { return; }
         try {
             var data = JSON.parse(text);
-            if (data && data.score) { state.bench = data; renderBench(); }
+            if (data && data.score) { state.bench = data; }
         } catch (e) { }
-    }
-
-    function saveBench() {
-        if (state.bench) { writeFile(BENCH_FILE, JSON.stringify(state.bench)); }
+        renderBench();
     }
 
     function renderBench() {
         var b = state.bench;
-        var score = b ? b.score : null;
-        setText($('benchScore'), score ? String(score) : '--');
+        setText($('benchScore'), b ? String(b.score) : '--');
         setText($('benchNote'), b ? t('bench.done') : t('bench.note'));
-
         var html = '';
         if (b) {
             html += benchCell(t('bench.cpu'), b.cpu, t('bench.ops'));
@@ -1249,15 +1542,14 @@
             html += benchCell(t('bench.proc'), b.processes, '');
         }
         $('benchGrid').innerHTML = html;
-        if (b && b.wave) { drawWave(b.wave); }
-        else { drawWave([]); }
+        drawWave(b && b.wave ? b.wave : []);
     }
 
     function runBenchmark() {
         var values = [];
-        state.benchValues = values;
         setText($('benchScore'), '--');
-        setText($('benchNote'), t('bench.note'));
+        setText($('benchNote'), t('bench.running'));
+        setText($('benchStatus'), t('bench.running'));
 
         var pulse = window.setInterval(function () {
             var last = values.length ? values[values.length - 1] : 40;
@@ -1265,14 +1557,15 @@
             values.push(next);
             while (values.length > 90) { values.shift(); }
             drawWave(values);
-        }, 120);
+        }, 110);
 
         var result = { cpu: 0, memory: 0, write: 0, read: 0, processes: 0, score: 0 };
 
         runAction('benchmark', '', {
+            bar: 'benchBar',
             status: 'benchStatus',
             quiet: true,
-            patience: 120000,
+            patience: 180000,
             noRefresh: true,
             onLine: function (line) {
                 if (line.indexOf('BENCH|') !== 0) { return; }
@@ -1292,7 +1585,7 @@
                 if (ok && result.score) {
                     result.wave = values.slice(0);
                     state.bench = result;
-                    saveBench();
+                    writeFile(BENCH_FILE, JSON.stringify(result));
                     renderBench();
                     pushHistory('benchmark', '', 0, '', '');
                     toast(t('act.benchmark'), false);
@@ -1301,330 +1594,9 @@
                 }
             }
         });
-        setText($('benchStatus'), t('bench.running'));
     }
 
-    /* ------------------------------------------------------------ analysis */
-    var AREAS = [
-        { id: 'system', icon: 'windows', key: 'an.lbl.system', sub: 'an.sub.system' },
-        { id: 'processor', icon: 'cpu', key: 'an.lbl.processor', sub: 'an.sub.processor' },
-        { id: 'memory', icon: 'ram', key: 'an.lbl.memory', sub: 'an.sub.memory' },
-        { id: 'storage', icon: 'disk', key: 'an.lbl.storage', sub: 'an.sub.storage' },
-        { id: 'graphics', icon: 'gpu', key: 'an.lbl.graphics', sub: 'an.sub.graphics' },
-        { id: 'processes', icon: 'process', key: 'an.lbl.processes', sub: 'an.sub.processes' }
-    ];
-
-    function areaValue(id, s) {
-        if (!s) { return '--'; }
-        if (id === 'system') { return (s.os || 'Windows') + (s.winVer ? ' \u00b7 ' + s.winVer : ''); }
-        if (id === 'processor') { return (s.cpu || '--') + (s.cores ? ' \u00b7 ' + s.cores + ' cores' : ''); }
-        if (id === 'memory') { return fmtBytes(s.ramTotal || 0) + ' RAM' + (s.ramSpeed ? ' \u00b7 ' + s.ramSpeed + ' MHz' : ''); }
-        if (id === 'storage') {
-            var disk = sysDisk(s);
-            var kind = s.mediaType === 'SSD' ? 'SSD ' : (s.mediaType === 'HDD' ? 'HDD ' : '');
-            return kind + (disk ? fmtBytes(disk.total) : '--');
-        }
-        if (id === 'graphics') { return s.gpu || '--'; }
-        if (id === 'processes') { return (s.processes || 0) + ' processes \u00b7 ' + (s.services || 0) + ' services'; }
-        return '--';
-    }
-
-    function buildChecklist() {
-        var host = $('anChecks');
-        if (!host) { return; }
-        var html = '';
-        for (var i = 0; i < AREAS.length; i++) {
-            html += '<div class="chk" data-area="' + AREAS[i].id + '">' +
-                '<span class="box ico">' + iconSvg(AREAS[i].icon, 14) + '</span>' +
-                '<span>' + t(AREAS[i].key) + '</span>' +
-                '<span class="mark ico">' + iconSvg('check', 15) + '</span></div>';
-        }
-        host.innerHTML = html;
-    }
-
-    function buildFoundCards() {
-        var host = $('anFound');
-        if (!host) { return; }
-        var html = '';
-        for (var i = 0; i < AREAS.length; i++) {
-            html += '<div class="found-card" data-area="' + AREAS[i].id + '">' +
-                '<span class="box ico">' + iconSvg(AREAS[i].icon, 14) + '</span>' +
-                '<span style="min-width:0;overflow:hidden;">' +
-                '<small>' + t(AREAS[i].key) + '</small>' +
-                '<b>' + t('log.wait') + '</b></span></div>';
-        }
-        host.innerHTML = html;
-    }
-
-    function buildNodes() {
-        var host = $('anNodes');
-        if (!host) { return; }
-        var html = '';
-        for (var i = 0; i < AREAS.length; i++) {
-            var angle = (-60 + i * 60) * Math.PI / 180;
-            var x = 140 + Math.cos(angle) * 104;
-            var y = 140 + Math.sin(angle) * 104;
-            html += '<div class="an-node" data-area="' + AREAS[i].id + '" ' +
-                'style="left:' + Math.round(x) + 'px;top:' + Math.round(y) + 'px;">' +
-                iconSvg(AREAS[i].icon, 14) +
-                '<span class="badge ico">' + iconSvg('check', 9) + '</span></div>';
-        }
-        host.innerHTML = html;
-    }
-
-    function setStage(stage) {
-        state.stage = stage;
-        hide($('smartLanding'));
-        hide($('smartAnalyzing'));
-        hide($('smartResults'));
-        if (stage === 'landing') { show($('smartLanding')); }
-        if (stage === 'analyzing') { show($('smartAnalyzing')); }
-        if (stage === 'results') { show($('smartResults')); }
-    }
-
-    function setPercent(done, total) {
-        setText($('anPct'), Math.round((done / total) * 100) + '%');
-        setText($('anCount'), t('an.count', done, total));
-    }
-
-    function startAnalysis() {
-        switchView('optimize');
-        setStage('analyzing');
-        buildChecklist();
-        buildFoundCards();
-        buildNodes();
-        setPercent(0, AREAS.length);
-        setText($('anSub'), t('an.sub'));
-
-        var index = 0;
-
-        function markRow(area, cls) {
-            var row = document.querySelector('#anChecks .chk[data-area="' + area + '"]');
-            if (!row) { return; }
-            removeClass(row, 'active');
-            removeClass(row, 'done');
-            if (cls) { addClass(row, cls); }
-        }
-
-        function markNode(area, cls) {
-            var node = document.querySelector('#anNodes .an-node[data-area="' + area + '"]');
-            if (!node) { return; }
-            removeClass(node, 'active');
-            removeClass(node, 'done');
-            if (cls) { addClass(node, cls); }
-        }
-
-        function fillCard(area, value) {
-            var card = document.querySelector('#anFound .found-card[data-area="' + area + '"]');
-            if (!card) { return; }
-            addClass(card, 'on');
-            var b = card.querySelectorAll('b');
-            if (b.length) { b[0].innerText = value; }
-        }
-
-        function tick() {
-            if (state.stage !== 'analyzing') { return; }
-
-            if (index > 0) {
-                var prev = AREAS[index - 1].id;
-                markRow(prev, 'done');
-                markNode(prev, 'done');
-            }
-            if (index >= AREAS.length) {
-                setPercent(AREAS.length, AREAS.length);
-                window.setTimeout(showResults, 520);
-                return;
-            }
-
-            var area = AREAS[index];
-            markRow(area.id, 'active');
-            markNode(area.id, 'active');
-            setText($('anSub'), t(area.sub));
-            fillCard(area.id, areaValue(area.id, state.stats));
-            setPercent(index + 1, AREAS.length);
-            index++;
-            window.setTimeout(tick, 560 + Math.round(Math.random() * 260));
-        }
-
-        window.setTimeout(tick, 320);
-    }
-
-    function beginAnalyze() {
-        if (state.busy) { return; }
-        if (!state.stats) { getStats(true); }
-        startAnalysis();
-    }
-
-    /* ------------------------------------------------------------ findings */
-    function buildFindings(s) {
-        var out = [];
-        if (!s) { return out; }
-
-        var junk = totalJunk(s.junk);
-        if (junk > 8 * 1048576) {
-            out.push({ id: 'junk', key: 'find.junk', sub: 'find.junkSub', size: junk, checked: true,
-                steps: [{ action: 'clean', arg: 'temp,temp-win,updates,delivery,thumbs,recycle,dumps,inetcache' }] });
-        }
-        if ((s.ramUsedPct || 0) >= 60) {
-            out.push({ id: 'ram', key: 'find.ram', sub: 'find.ramSub', subArg: s.ramUsedPct, size: 0, checked: true,
-                steps: [{ action: 'ramtrim', arg: '' }] });
-        }
-        out.push({ id: 'dns', key: 'find.dns', sub: 'find.dnsSub', size: 0, checked: true,
-            steps: [{ action: 'dnsflush', arg: '' }] });
-        if (!s.telemetryOff) {
-            out.push({ id: 'telemetry', key: 'find.telemetry', sub: 'find.telemetrySub', size: 0, checked: true,
-                steps: [{ action: 'telemetry', arg: 'off' }] });
-        }
-        if (s.hibernate) {
-            out.push({ id: 'hibernate', key: 'find.hibernate', sub: 'find.hibernateSub', size: 0, checked: true,
-                steps: [{ action: 'hibernate', arg: 'off' }] });
-        }
-        var plan = (s.powerPlan || '').toLowerCase();
-        if (plan.indexOf('balanced') >= 0) {
-            out.push({ id: 'power', key: 'find.power', sub: 'find.powerSub', size: 0, checked: true,
-                steps: [{ action: 'powerplan', arg: 'high' }] });
-        }
-        return out;
-    }
-
-    function showResults(reset) {
-        state.findings = buildFindings(state.stats);
-        setStage('results');
-
-        var list = $('resList');
-        list.innerHTML = '';
-
-        if (!state.findings.length) {
-            setText($('resTitle'), t('res.titleNone'));
-            setText($('resLead'), t('res.leadNone'));
-            hide($('btnOptimize'));
-        } else {
-            setText($('resTitle'), t('res.titleMany', state.findings.length));
-            setText($('resLead'), t('res.lead'));
-            show($('btnOptimize'));
-        }
-
-        for (var i = 0; i < state.findings.length; i++) {
-            (function (item) {
-                var row = document.createElement('label');
-                row.className = 'res-item';
-                var sub = item.subArg !== undefined ? t(item.sub, item.subArg) : t(item.sub);
-                row.innerHTML =
-                    '<input type="checkbox" class="cb" ' + (item.checked ? 'checked' : '') + '>' +
-                    '<span class="box"></span>' +
-                    '<span class="res-txt"><b>' + t(item.key) + '</b><small>' + sub + '</small></span>' +
-                    '<span class="res-size">' + (item.size ? fmtBytes(item.size) : '') + '</span>';
-                row.querySelectorAll('input')[0].setAttribute('data-find', item.id);
-                list.appendChild(row);
-            })(state.findings[i]);
-        }
-
-        if (reset !== false) {
-            hide($('optProgressWrap'));
-            setBar('optProgress', 0);
-            setText($('optStatus'), '');
-        }
-    }
-
-    function selectedFindings() {
-        var out = [];
-        var boxes = document.querySelectorAll('#resList .cb');
-        for (var i = 0; i < boxes.length; i++) {
-            if (!boxes[i].checked) { continue; }
-            var id = boxes[i].getAttribute('data-find');
-            for (var j = 0; j < state.findings.length; j++) {
-                if (state.findings[j].id === id) { out.push(state.findings[j]); }
-            }
-        }
-        return out;
-    }
-
-    function runOptimize() {
-        var chosen = selectedFindings();
-        if (run.active) { return; }
-
-        var queue = [];
-        if (state.admin) { queue.push({ action: 'restorepoint', arg: '' }); }
-        for (var i = 0; i < chosen.length; i++) {
-            for (var j = 0; j < chosen[i].steps.length; j++) { queue.push(chosen[i].steps[j]); }
-        }
-        if (!queue.length) { return; }
-
-        show($('optProgressWrap'));
-        setBar('optProgress', 0);
-        var total = 0;
-        var position = 0;
-
-        function next() {
-            if (position >= queue.length) {
-                setText($('optStatus'), t('res.done', fmtBytes(total)));
-                toast(t('msg.optimized', fmtBytes(total)), false);
-                var btn = $('btnOptimize');
-                if (btn) { btn.disabled = false; }
-                getStats(true, function () { showResults(false); });
-                return;
-            }
-            var step = queue[position];
-            position++;
-            setText($('optStatus'), t('res.running') + ': ' + actionLabel(step.action, step.arg));
-            setBar('optProgress', Math.round(((position - 1) / queue.length) * 100));
-
-            runAction(step.action, step.arg, {
-                quiet: true,
-                noRefresh: true,
-                patience: 180000,
-                onDone: function (ok, size) {
-                    if (ok) {
-                        total += size || 0;
-                        var undo = undoFor(step.action, step.arg);
-                        pushHistory(step.action, step.arg, size || 0,
-                            undo ? undo[0] : '', undo ? undo[1] : '');
-                    }
-                    setBar('optProgress', Math.round((position / queue.length) * 100));
-                    next();
-                }
-            });
-        }
-
-        next();
-    }
-
-    /* ------------------------------------------------------------ render */
-    function renderStats(s) {
-        if (!s) { return; }
-        var disk = sysDisk(s);
-
-        renderDashboard(s);
-        renderCleaner(s);
-        renderStartup(s);
-
-        setText($('ramFree'), fmtBytes(s.ramFree || 0));
-        setText($('startupCount'), String(s.startupCount || 0));
-        highlightPower(s.powerPlan);
-
-        setSwitch('swTelemetry', !!s.telemetryOff);
-        setSwitch('swAdId', !!s.adIdOff);
-        setSwitch('swHibernate', !s.hibernate);
-        setSwitch('swVisualFx', Number(s.visualFx) === 2);
-
-        if (s.admin && !state.admin) { state.admin = true; }
-        updateAdminPill();
-
-        if (disk) {
-            setText($('valDisk'), (disk.usedPct || 0) + '%');
-            setText($('valDisk2'), (disk.usedPct || 0) + '%');
-        }
-        if (state.live) { renderLive(state.live); }
-
-        if (state.stage === 'analyzing') {
-            each(document.querySelectorAll('#anFound .found-card.on'), function (card) {
-                var area = card.getAttribute('data-area');
-                var b = card.querySelectorAll('b');
-                if (b.length) { b[0].innerText = areaValue(area, s); }
-            });
-        }
-    }
-
+    /* ------------------------------------------------------------ live */
     function renderLive(l) {
         var cpu = Number(l.cpuLoad) || 0;
         var ram = Number(l.ramUsedPct) || 0;
@@ -1638,37 +1610,24 @@
                 }
             }
         }
-
         setText($('valCpu'), cpu + '%');
         setText($('valRam'), ram + '%');
         setText($('valDisk'), disk + '%');
-        setText($('valCpu2'), cpu + '%');
-        setText($('valRam2'), ram + '%');
-        setText($('valDisk2'), disk + '%');
-
         applyBar('barCpu', cpu);
         applyBar('barRam', ram);
         applyBar('barDisk', disk);
-        applyBar('barCpu2', cpu);
-        applyBar('barRam2', ram);
-        applyBar('barDisk2', disk);
 
         state.cpuHistory.push(cpu);
         while (state.cpuHistory.length > 60) { state.cpuHistory.shift(); }
         drawSpark('spark');
-        drawSpark('spark2');
 
-        if (l.ramFree) { setText($('ramFree'), fmtBytes(l.ramFree)); }
-        setText($('liveNote'), l.cpu || '');
     }
 
     function applyBar(id, pct) {
         var el = $(id);
         if (!el) { return; }
         el.style.width = Math.max(0, Math.min(100, pct)) + '%';
-        if (pct >= 85) { el.className = 'bad'; }
-        else if (pct >= 65) { el.className = 'warn'; }
-        else { el.className = ''; }
+        el.className = pct >= 85 ? 'bad' : (pct >= 65 ? 'warn' : '');
     }
 
     function drawSpark(id) {
@@ -1679,26 +1638,23 @@
         ctx.clearRect(0, 0, w, h);
         var data = state.cpuHistory;
         if (data.length < 2) { return; }
-
         var stepX = w / Math.max(1, data.length - 1);
         var grad = ctx.createLinearGradient(0, 0, 0, h);
-        grad.addColorStop(0, 'rgba(255,255,255,0.30)');
+        grad.addColorStop(0, 'rgba(255,255,255,0.26)');
         grad.addColorStop(1, 'rgba(255,255,255,0.01)');
-
         ctx.beginPath();
         ctx.moveTo(0, h);
         for (var i = 0; i < data.length; i++) {
-            ctx.lineTo(i * stepX, h - (data[i] / 100) * (h - 4) - 2);
+            ctx.lineTo(i * stepX, h - (data[i] / 100) * (h - 6) - 3);
         }
         ctx.lineTo(w, h);
         ctx.closePath();
         ctx.fillStyle = grad;
         ctx.fill();
-
         ctx.beginPath();
         for (var j = 0; j < data.length; j++) {
             var x = j * stepX;
-            var y = h - (data[j] / 100) * (h - 4) - 2;
+            var y = h - (data[j] / 100) * (h - 6) - 3;
             if (j === 0) { ctx.moveTo(x, y); } else { ctx.lineTo(x, y); }
         }
         ctx.strokeStyle = 'rgba(255,255,255,0.85)';
@@ -1706,20 +1662,14 @@
         ctx.stroke();
     }
 
-    function setSwitch(id, value) {
-        var el = $(id);
-        if (!el) { return; }
-        if (value) { addClass(el, 'on'); } else { removeClass(el, 'on'); }
-    }
-
-    function highlightPower(plan) {
-        var name = (plan || '').toLowerCase();
-        var high = name.indexOf('high') >= 0 || name.indexOf('performance') >= 0;
-        each(document.querySelectorAll('#powerSeg .seg'), function (seg) {
-            var p = seg.getAttribute('data-plan');
-            if ((p === 'high' && high) || (p === 'balanced' && !high)) { addClass(seg, 'active'); }
-            else { removeClass(seg, 'active'); }
-        });
+    /* ------------------------------------------------------------ render */
+    function renderStats(s) {
+        if (!s) { return; }
+        renderHome(s);
+        renderCleanup(s);
+        if (s.admin && !state.admin) { state.admin = true; }
+        updateAdminPill();
+        if (state.live) { renderLive(state.live); }
     }
 
     function renderHistory() {
@@ -1733,13 +1683,14 @@
         for (var i = 0; i < state.history.length; i++) {
             var h = state.history[i];
             var label = actionLabel(h.action, h.arg);
-            var extra = h.size > 0 ? ' \u00b7 ' + t('chg.freed', fmtBytes(h.size)) : '';
-            var icon = h.action === 'clean' || h.action === 'quickboost' ? 'broom' :
-                (h.action === 'ramtrim' ? 'ram' : (h.action === 'dnsflush' ? 'wifi' :
-                    (h.action === 'restorepoint' ? 'target' :
-                        (h.action === 'benchmark' ? 'chart' : 'sliders'))));
+            var extra = h.size > 0 ? ' · ' + t('chg.freed', fmtBytes(h.size)) : '';
+            var icon = h.action === 'clean' || h.action === 'deepclean' ? 'broom' :
+                (h.action === 'ramtrim' || h.action === 'boost' ? 'ram' :
+                    (h.action === 'dnsflush' ? 'globe' :
+                        (h.action === 'restorepoint' ? 'target' :
+                            (h.action === 'benchmark' ? 'chart' : 'sliders'))));
             html += '<div class="hist-item">' +
-                '<span class="ico">' + iconSvg(icon, 16) + '</span>' +
+                '<span class="ico">' + iconSvg(icon, 15) + '</span>' +
                 '<span class="hist-txt"><b>' + label + '</b><small>' + h.time + extra + '</small></span>' +
                 (h.undoAction ? '<button class="btn-ghost small" data-undo="' + i + '">' +
                     t('chg.undo') + '</button>' : '') +
@@ -1755,14 +1706,13 @@
                 askConfirm(t('msg.undo'), t('msg.undoBody'), function () {
                     runAction(entry.undoAction, entry.undoArg, {
                         quiet: true,
-                        log: 'speedLog',
                         onDone: function (ok) {
-                            if (ok) {
-                                state.history.splice(index, 1);
-                                saveHistory();
-                                renderHistory();
-                                toast(t('msg.undoDone'), false);
-                            }
+                            if (!ok) { return; }
+                            state.history.splice(index, 1);
+                            saveHistory();
+                            renderHistory();
+                            toast(t('msg.undoDone'), false);
+                            getStats(true);
                         }
                     });
                 });
@@ -1770,13 +1720,9 @@
         });
     }
 
-    /* ------------------------------------------------------------ navigation */
+    /* ------------------------------------------------------------ nav */
     function switchView(name) {
         state.view = name;
-        each(document.querySelectorAll('#tabs .tab'), function (tab) {
-            if (tab.getAttribute('data-view') === name) { addClass(tab, 'active'); }
-            else { removeClass(tab, 'active'); }
-        });
         each(document.querySelectorAll('.rail-item[data-view]'), function (item) {
             if (item.getAttribute('data-view') === name) { addClass(item, 'active'); }
             else { removeClass(item, 'active'); }
@@ -1788,6 +1734,9 @@
         var content = $('content');
         if (content) { content.scrollTop = 0; }
         if (name === 'changed') { renderHistory(); }
+        if (name === 'booster') { refreshBoost(); }
+        if (name === 'diagnosis') { renderDiagnosis(state.stats); }
+        if (name === 'cleanup') { renderCleanup(state.stats); }
     }
 
     /* ------------------------------------------------------------ admin */
@@ -1796,10 +1745,10 @@
         if (!pill) { return; }
         if (state.admin) {
             pill.className = 'pill-admin';
-            pill.innerText = t('pill.admin');
+            pill.innerText = 'Administrator';
         } else {
             pill.className = 'pill-admin warn';
-            pill.innerText = t('pill.limited');
+            pill.innerText = 'Limited mode';
         }
     }
 
@@ -1816,16 +1765,17 @@
         } catch (e) { toast(t('msg.error'), true); }
     }
 
-    /* ------------------------------------------------------------ ask box */
+    /* ------------------------------------------------------------ ask */
     var ASK_ITEMS = [
-        { q: 'Analyze my PC', icon: 'spark', run: function () { beginAnalyze(); } },
-        { q: 'Clean junk files', icon: 'broom', run: function () { switchView('cleaner'); runCleaner(); } },
-        { q: 'Trim memory', icon: 'ram', run: function () { switchView('speed'); runQuick('ramtrim', '', 'speedLog', 'speedStatus'); } },
-        { q: 'Flush DNS cache', icon: 'wifi', run: function () { switchView('speed'); runQuick('dnsflush', '', 'speedLog', 'speedStatus'); } },
-        { q: 'Set power plan to high', icon: 'bolt', run: function () { switchView('speed'); runQuick('powerplan', 'high', 'speedLog', 'speedStatus'); } },
-        { q: 'Disable telemetry', icon: 'shield', run: function () { switchView('privacy'); } },
+        { q: 'Clean junk files', icon: 'broom', run: function () { switchView('cleanup'); } },
+        { q: 'Boost my PC now', icon: 'bolt', run: function () { switchView('booster'); boostNow(); } },
+        { q: 'Turn on the unlimited booster', icon: 'zap', run: function () { switchView('booster'); boosterToggle(); } },
+        { q: 'Analyze my PC', icon: 'gauge', run: function () { runScan(); } },
+        { q: 'Trim memory', icon: 'ram', run: function () { runAction('ramtrim', '', { quiet: true, status: 'diagStatus', onDone: function () { toast('Memory trimmed', false); } }); switchView('diagnosis'); } },
+        { q: 'Flush DNS cache', icon: 'globe', run: function () { runAction('dnsflush', '', { quiet: true, status: 'diagStatus', onDone: function () { toast('DNS flushed', false); } }); } },
+        { q: 'Set power plan to high performance', icon: 'power', run: function () { runAction('powerplan', 'high', { quiet: true, status: 'diagStatus' }); switchView('diagnosis'); } },
+        { q: 'Turn off telemetry', icon: 'shield', run: function () { runAction('telemetry', 'off', { quiet: true, status: 'diagStatus' }); switchView('diagnosis'); } },
         { q: 'Run a benchmark', icon: 'chart', run: function () { switchView('benchmark'); runBenchmark(); } },
-        { q: 'Startup apps', icon: 'power', run: function () { switchView('speed'); } },
         { q: 'What changed', icon: 'history', run: function () { switchView('changed'); } }
     ];
 
@@ -1840,53 +1790,243 @@
             if (q && ASK_ITEMS[i].q.toLowerCase().indexOf(q) < 0) { continue; }
             state.askMatches.push(i);
             html += '<div class="ask-row" data-ask="' + i + '">' +
-                '<span class="ico">' + iconSvg(ASK_ITEMS[i].icon, 15) + '</span>' +
+                '<span class="ico">' + iconSvg(ASK_ITEMS[i].icon, 14) + '</span>' +
                 '<span>' + ASK_ITEMS[i].q + '</span>' +
                 '<span class="hint">Enter</span></div>';
             shown++;
         }
         host.innerHTML = html || '<div class="ask-row"><span>' + t('ask.none') + '</span></div>';
         show(host);
-
         each(host.querySelectorAll('.ask-row[data-ask]'), function (row) {
-            onClick(row, function () {
-                runAsk(parseInt(row.getAttribute('data-ask'), 10));
-            });
+            onClick(row, function () { runAsk(parseInt(row.getAttribute('data-ask'), 10)); });
         });
     }
 
     function runAsk(index) {
         if (index === undefined || index === null || !ASK_ITEMS[index]) { return; }
         hide($('askResults'));
-        $('askInput').value = '';
+        if ($('askInputMain')) { $('askInputMain').value = ''; }
         ASK_ITEMS[index].run();
     }
 
     function runAskFirst() {
-        if (!state.askMatches.length) {
-            renderAsk($('askInput').value);
-            return;
-        }
-        runAsk(state.askMatches[0]);
+        if (!state.askMatches.length) { renderAsk(''); }
+        if (state.askMatches.length) { runAsk(state.askMatches[0]); }
     }
 
-    function runQuick(action, arg, logId, statusId) {
-        runAction(action, arg, {
-            log: logId,
-            status: statusId,
-            quiet: true,
-            patience: 60000,
-            onDone: function (ok, size, message) {
-                if (ok) {
-                    var undo = undoFor(action, arg);
-                    pushHistory(action, arg, size, undo ? undo[0] : '', undo ? undo[1] : '');
-                    toast(actionLabel(action, arg), false);
+    /* ------------------------------------------------------------ about */
+    function showAbout() {
+        var body = 'Zyon Optimizer ' + APP_VERSION + ' &middot; created by <b>' + CREATOR + '</b><br>' +
+            'Free for everyone - no ads, no accounts, no telemetry.<br><br>' +
+            '<a class="link" id="langSwitch">' +
+            (state.lang === 'en' ? 'Roman Urdu mein dekhein' : 'Switch to English') + '</a>' +
+            ' &nbsp;·&nbsp; <a class="link" id="openLog">Open error log</a>' +
+            '<br><small style="color:#75757e;">' + APP_DIR + '</small>';
+        askConfirm('About Zyon Optimizer', body, function () {
+            shellApp.ShellExecute(REPO_URL, '', '', 'open', 1);
+        });
+        window.setTimeout(function () {
+            onClick($('openLog'), function () {
+                try {
+                    if (!fso.FileExists(LOG_FILE)) { writeFile(LOG_FILE, ''); }
+                    shellApp.ShellExecute(LOG_FILE, '', '', 'open', 1);
+                } catch (e) { toast('No log file yet.', false); }
+            });
+        }, 30);
+        window.setTimeout(function () {
+            onClick($('langSwitch'), function () {
+                state.lang = state.lang === 'en' ? 'ur' : 'en';
+                saveSettings();
+                applyLanguage();
+                closeModal();
+                showAbout();
+            });
+        }, 30);
+    }
+
+    /* ------------------------------------------------------------ bind */
+    function bind() {
+        /* window chrome */
+        onClick($('btnMin'), function () { toast(t('msg.tray'), false); window.setTimeout(function () { window.close(); }, 400); });
+        onClick($('btnClose'), function () { window.close(); });
+        onClick($('btnMax'), function () {
+            try {
+                if (window.screenTop <= 0 && window.screenLeft <= 0) {
+                    window.moveTo(120, 90);
+                    window.resizeTo(1000, 640);
+                } else {
+                    window.moveTo(0, 0);
+                    window.resizeTo(screen.availWidth, screen.availHeight);
                 }
+            } catch (e) { }
+        });
+
+        /* drag the frameless window by its titlebar */
+        var drag = { on: false, sx: 0, sy: 0, wx: 0, wy: 0 };
+        var bar = $('titlebar');
+        on(bar, 'mousedown', function (ev) {
+            var e = ev || window.event;
+            var target = e.target || e.srcElement;
+            var tag = (target.tagName || '').toUpperCase();
+            if (tag === 'BUTTON' || tag === 'INPUT') { return; }
+            drag.on = true;
+            drag.sx = e.screenX;
+            drag.sy = e.screenY;
+            drag.wx = window.screenLeft;
+            drag.wy = window.screenTop;
+            if (e.preventDefault) { e.preventDefault(); }
+        });
+        on(document, 'mousemove', function (ev) {
+            var e = ev || window.event;
+            spotlight(e);
+            if (!drag.on) { return; }
+            try {
+                window.moveTo(drag.wx + (e.screenX - drag.sx), drag.wy + (e.screenY - drag.sy));
+            } catch (err) { }
+        });
+        on(document, 'mouseup', function () { drag.on = false; });
+
+        /* nav */
+        onClickAll('.rail-item[data-view]', function (item) {
+            switchView(item.getAttribute('data-view'));
+        });
+        onClickAll('[data-goto]', function (el) {
+            switchView(el.getAttribute('data-goto'));
+        });
+
+        /* chrome buttons */
+        onClick($('adminPill'), function () {
+            if (state.admin) { toast('Administrator', false); return; }
+            askConfirm(t('msg.elevate'), t('msg.elevateBody'), elevate);
+        });
+        onClick($('railCrown'), function () { toast('Zyon Optimizer is free for everyone - no Pro needed.', false); });
+        onClick($('railHelp'), showAbout);
+        onClick($('railSettings'), function () {
+            shellApp.ShellExecute('explorer.exe', '"' + APP_DIR + '"', '', 'open', 1);
+        });
+        onClick($('btnCreator'), showAbout);
+
+        /* home */
+        onClick($('btnOptimizeNow'), function () {
+            askConfirm('Smart Optimization', 'Zyon will clean junk, trim memory, flush DNS and apply only safe and reversible fixes. Everything can be undone in What changed.', function () {
+                smartOptimize();
+            });
+        });
+        onClick($('btnFixAll'), function () {
+            askConfirm(t('diag.fixAll'), t('msg.confirmBody'), smartOptimize);
+        });
+        onClick($('addGame'), function () {
+            switchView('booster');
+            toast('Booster keeps your games smooth - turn it on there.', false);
+        });
+
+        /* cleanup */
+        onClick($('btnCleanAll'), runCleaner);
+        onClick($('btnDeepClean'), function () {
+            askConfirm(t('clean.deep'), t('clean.deepWarn'), runDeepClean);
+        });
+        onClickAll('[data-cleaninfo]', function (pill) {
+            each(document.querySelectorAll('[data-cleaninfo]'), function (p) { removeClass(p, 'active'); });
+            addClass(pill, 'active');
+            if (pill.getAttribute('data-cleaninfo') !== 'main') {
+                toast('Automatic cleanup and RAM boost are included free - use the Booster screen.', false);
+                switchView('booster');
             }
         });
+
+        /* booster */
+        onClick($('btnBoostNow'), boostNow);
+        onClick($('btnBoostToggle'), boosterToggle);
+
+        /* diagnosis */
+        onClick($('btnAnalyze'), runScan);
+
+        /* benchmark */
+        onClick($('btnBench'), function () {
+            if (run.active) { return; }
+            runBenchmark();
+        });
+
+        /* history */
+        onClick($('btnClearHistory'), function () {
+            state.history = [];
+            saveHistory();
+            renderHistory();
+            toast(t('msg.cleared'), false);
+        });
+
+        /* modal */
+        onClick($('modalCancel'), closeModal);
+        onClick($('modalOk'), function () {
+            var cb = modalCallback;
+            closeModal();
+            if (cb) { cb(); }
+        });
+
+        /* ask boxes */
+        var main = $('askInputMain');
+        var top = $('askInput');
+
+        on(main, 'focus', function () { addClass($('askBox'), 'focus'); renderAsk(main.value); });
+        on(main, 'blur', function () {
+            removeClass($('askBox'), 'focus');
+            window.setTimeout(function () { hide($('askResults')); }, 180);
+        });
+        on(main, 'keyup', function (ev) {
+            var e = ev || window.event;
+            if (e.keyCode === 27) { hide($('askResults')); main.value = ''; return; }
+            if (e.keyCode === 13) { runAskFirst(); return; }
+            renderAsk(main.value);
+        });
+        onClick($('btnAsk'), function () {
+            if (!state.askMatches.length) { renderAsk(main.value); }
+            runAskFirst();
+        });
+
+        function openAskFromTop() {
+            var seed = top ? top.value : '';
+            switchView('home');
+            try { main.focus(); } catch (e) { }
+            main.value = seed;
+            renderAsk(seed);
+        }
+        onClick($('tbSearch'), openAskFromTop);
+        onClick(top, openAskFromTop);
+        on(top, 'focus', function () { window.setTimeout(openAskFromTop, 10); });
+        on(top, 'keyup', function (ev) {
+            var e = ev || window.event;
+            if (e.keyCode === 13) { switchView('home'); main.value = top.value; renderAsk(top.value); runAskFirst(); }
+        });
+
+        document.onkeydown = function (ev) {
+            var e = ev || window.event;
+            if (e.keyCode === 27) { closeModal(); hide($('askResults')); }
+            if (e.ctrlKey && e.keyCode === 75) {
+                switchView('home');
+                try { if (top) { top.focus(); } else { main.focus(); } } catch (err) { }
+                if (e.preventDefault) { e.preventDefault(); }
+                return false;
+            }
+        };
     }
 
-    /* ------------------------------------------------------------ boot */
+    /* ------------------------------------------------------------ spotlight */
+    var spotShown = false;
+
+    function spotlight(e) {
+        var el = $('spotlight');
+        if (!el) { return; }
+        var x = (e.clientX || 0) + (document.body.scrollLeft || 0);
+        var y = (e.clientY || 0) + (document.body.scrollTop || 0);
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        if (!spotShown) {
+            spotShown = true;
+            el.style.opacity = '1';
+        }
+    }
+
+    /* ------------------------------------------------------------ language */
     function applyLanguage() {
         each(document.querySelectorAll('[data-i18n]'), function (el) {
             var key = el.getAttribute('data-i18n');
@@ -1896,175 +2036,40 @@
         each(document.querySelectorAll('[data-i18n-ph]'), function (el) {
             el.placeholder = t(el.getAttribute('data-i18n-ph'));
         });
-        updateAdminPill();
-        if (state.stats) { renderStats(state.stats); }
-        if (state.stage === 'results' && state.findings.length) { showResults(false); }
-        if (state.stage === 'analyzing') { buildChecklist(); buildFoundCards(); }
+        if (state.stats) {
+            renderHome(state.stats);
+            renderCleanup(state.stats);
+        }
+        renderHistory();
         renderBench();
+        refreshBoost();
     }
 
-    function bind() {
-        onClickAll('.rail-item[data-view]', function (item) {
-            switchView(item.getAttribute('data-view'));
-        });
-        onClickAll('#tabs .tab', function (tab) {
-            switchView(tab.getAttribute('data-view'));
-        });
-        onClickAll('[data-goto]', function (link) {
-            switchView(link.getAttribute('data-goto'));
-        });
-
-        onClick($('adminPill'), function () {
-            if (state.admin) { toast(t('pill.admin'), false); return; }
-            askConfirm(t('msg.elevate'), t('msg.elevateBody'), elevate);
-        });
-
-        onClick($('btnTray'), function () {
-            toast(t('msg.tray'), false);
-            window.setTimeout(function () { window.close(); }, 500);
-        });
-        onClick($('btnLang'), function () {
-            state.lang = state.lang === 'en' ? 'ur' : 'en';
-            saveSettings();
-            applyLanguage();
-            renderHistory();
-            toast(state.lang === 'ur' ? 'Zubaan: Roman Urdu' : 'Language: English', false);
-        });
-        onClick($('btnAbout'), function () {
-            toast(t('msg.about', APP_VERSION, CREATOR), false);
-        });
-        onClick($('railAvatar'), function () {
-            toast(t('msg.about', APP_VERSION, CREATOR), false);
-        });
-        onClick($('railCrown'), function () {
-            shellApp.ShellExecute(REPO_URL, '', '', 'open', 1);
-        });
-        onClick($('railSettings'), function () {
-            shellApp.ShellExecute('explorer.exe', '"' + APP_DIR + '"', '', 'open', 1);
-        });
-        onClick($('btnCreator'), function () {
-            shellApp.ShellExecute(REPO_URL, '', '', 'open', 1);
-        });
-
-        onClick($('btnOptimizeNow'), function () { beginAnalyze(); });
-        onClick($('btnAnalyze'), beginAnalyze);
-        onClick($('btnReanalyze'), function () {
-            if (run.active) { return; }
-            beginAnalyze();
-        });
-        onClick($('btnOptimize'), function () {
-            runOptimize();
-            $('btnOptimize').disabled = true;
-        });
-
-        onClick($('btnCleanAll'), runCleaner);
-        onClick($('btnBench'), function () {
-            if (run.active) { return; }
-            runBenchmark();
-        });
-
-        onClickAll('#powerSeg .seg', function (seg) {
-            var plan = seg.getAttribute('data-plan');
-            runQuick('powerplan', plan === 'high' ? 'high' : 'balanced', 'speedLog', 'speedStatus');
-        });
-
-        onClick($('btnStartupTask'), function () {
-            try { sh.Run('taskmgr.exe /0 /startup', 1, false); } catch (e) { }
-        });
-
-        onClickAll('[data-action]', function (btn) {
-            runQuick(btn.getAttribute('data-action'), btn.getAttribute('data-arg') || '',
-                btn.getAttribute('data-log') || 'speedLog',
-                btn.getAttribute('data-status') || 'speedStatus');
-        });
-
-        onClick($('swTelemetry'), function (el) { toggleSwitch(el, 'telemetry', !hasClass(el, 'on'), 'off', 'privStatus'); });
-        onClick($('swAdId'), function (el) { toggleSwitch(el, 'adid', !hasClass(el, 'on'), 'off', 'privStatus'); });
-        onClick($('swHibernate'), function (el) { toggleSwitch(el, 'hibernate', !hasClass(el, 'on'), 'off', 'privStatus'); });
-        onClick($('swVisualFx'), function (el) { toggleSwitch(el, 'visualfx', !hasClass(el, 'on'), 'performance', 'privStatus'); });
-
-        onClick($('btnClearHistory'), function () {
-            state.history = [];
-            saveHistory();
-            renderHistory();
-            toast(t('msg.cleared'), false);
-        });
-
-        onClick($('modalCancel'), closeModal);
-        onClick($('modalOk'), function () {
-            var cb = modalCallback;
-            closeModal();
-            if (cb) { cb(); }
-        });
-
-        var askInput = $('askInput');
-        on(askInput, 'focus', function () { addClass($('askBox'), 'focus'); renderAsk(askInput.value); });
-        on(askInput, 'blur', function () {
-            removeClass($('askBox'), 'focus');
-            window.setTimeout(function () { hide($('askResults')); }, 180);
-        });
-        on(askInput, 'keyup', function (ev) {
-            var e = ev || window.event;
-            if (e.keyCode === 27) { hide($('askResults')); askInput.value = ''; return; }
-            if (e.keyCode === 13) {
-                runAskFirst();
-                return;
-            }
-            renderAsk(askInput.value);
-        });
-        onClick($('btnAsk'), function () {
-            if (!state.askMatches.length) { renderAsk(askInput.value); }
-            runAskFirst();
-        });
-
-        document.onkeydown = function (ev) {
-            var e = ev || window.event;
-            if (e.keyCode === 27) { closeModal(); hide($('askResults')); }
-            if (e.ctrlKey && e.keyCode === 75) {
-                try { $('askInput').focus(); } catch (err) { }
-                if (e.preventDefault) { e.preventDefault(); }
-                return false;
-            }
-        };
-    }
-
-    function toggleSwitch(el, action, turnOn, offValue, statusId) {
-        var arg = (action === 'telemetry' || action === 'adid' || action === 'hibernate')
-            ? (turnOn ? offValue : 'on')
-            : (turnOn ? offValue : 'default');
-
-        askConfirm(t('msg.confirm'), t('msg.confirmBody'), function () {
-            setSwitch(el.id, turnOn);
-            runAction(action, arg, {
-                quiet: true,
-                status: statusId,
-                onDone: function (ok) {
-                    if (!ok) { setSwitch(el.id, !turnOn); return; }
-                    var undo = undoFor(action, arg);
-                    pushHistory(action, arg, 0, undo ? undo[0] : '', undo ? undo[1] : '');
-                }
-            });
-        });
-    }
-
+    /* ------------------------------------------------------------ boot */
     function boot() {
         paintIcons(document);
         loadSettings();
         detectAdmin();
         loadHistory();
-        loadBench();
+        dialInit('dial');
+        dialInit('boostDial');
+        window.setInterval(dialTick, 60);
+
         bind();
         applyLanguage();
-        switchView('mypc');
-        setStage('landing');
-        startSpheres();
-        clearLog('speedLog');
+        switchView('home');
         renderHistory();
         renderBench();
+        loadBench();
+        refreshBoost();
+
         getStats(true);
         getLive();
         window.setInterval(getLive, 2200);
         window.setInterval(function () { getStats(true); }, 45000);
+        window.setInterval(refreshBoost, 3000);
+        window.setInterval(refreshBoost, 15000);
+
         if (!state.admin) {
             window.setTimeout(function () { toast(t('msg.notAdmin'), false); }, 2600);
         }

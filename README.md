@@ -2,7 +2,7 @@
   <img src="app/assets/logo.png" width="120" alt="Zyon Optimizer">
 </p>
 
-<h1 align="center">Zyon Optimizer 3 <sub><sup>(ZYOON Free Optimizer)</sup></sup></h1>
+<h1 align="center">Zyon Optimizer 3.1 <sub><sup>(ZYOON Free Optimizer)</sup></sup></h1>
 
 <p align="center">
   <b>100% free · no ads · no sign-up · open source · created by Hammad</b><br>
@@ -21,9 +21,13 @@ lagata hai aur benchmark chala kar score dikhata hai. Sab kuch aap ke PC par
 hota hai — kuch bhi internet par upload nahi hota. **Sab ke liye hamesha free.**
 Banane wala: **Hammad**.
 
-UI bilkul original Zyon Optimizer jaisi hai: left icon rail, upar tabs,
-*My PC* health gauge, particle sphere wala analysis, Cleaner, Speed, Privacy,
-Benchmark aur *What changed*.
+UI original Zyon Optimizer jaisi hai: left icon rail, custom (frameless)
+titlebar, hover par glow, **mouse ke sath chalne wali halki roshni (spotlight)**,
+aur wohi **64-tick clock gauge** jis mein number 0 se target tak count hota hai
+aur gauge ke sire par breathing glow chalti hai.
+
+Chhe screens: **Home** (health gauge + live meters), **Cleanup**,
+**Unlimited Booster**, **Diagnosis**, **Benchmark**, **What changed**.
 
 ### Setup EXE kaise chalayein (asaan 5 qadam)
 1. **Download** karein: [`release/ZyonSetup.exe`](release/ZyonSetup.exe)
@@ -39,32 +43,50 @@ Benchmark aur *What changed*.
    rehne lagegi. Aage se Desktop / Start Menu shortcut se kholein.
 
 > **Tray (notification area)**: icon par **left click** = app kholein,
-> **right click** = menu (Open / Open install folder / About / **Exit**).
+> **right click** = menu: *Open*, *Open install folder*, **Boost now**,
+> **Stop background booster**, *About*, *Exit*.
 > App **taskbar mein nahi** dikhti — sirf tray mein rehti hai.
-> Exit karna ho to tray icon par right click → *Exit Zyon Optimizer*.
+> Exit karna ho to tray icon par right click → *Exit Zyon Optimizer*
+> (booster chalta rehta hai; band karna ho to pehle *Stop background booster*).
+
+### Agar kuch kaam na kare (troubleshooting)
+1. Titlebar par **Administrator** / **Limited** chip dekhein. *Limited* ka
+   matlab app admin ke baghair chal rahi hai — kuch fixes (power plan,
+   telemetry) reject ho sakte hain.
+2. About modal → **Open error log** — `%TEMP%\zyon-log.txt` mein har nakaam
+   step likha hota hai.
+3. Booster band na ho raha ho: tray → *Stop background booster*, ya Task
+   Manager mein `powershell.exe` ka process khatam karein.
+4. Screen khaali lagti hai to app band karke dobara kholein; pehla scan 5–10
+   second leta hai (asli disk sizes parh raha hota hai).
 
 ### Kya kya karta hai?
-- **My PC** — PC health score (arc gauge), 6 health rows (junk, memory,
-  startup apps, telemetry, power plan, hibernation) + *Fix* links, live CPU /
-  RAM / disk meters aur sparkline, "Creator: Hammad" card.
-- **Optimize** — *Analyze my PC*: 6 cheezein check hoti hain (System,
-  Processor, Memory, Storage, Graphics card, Processes and services), sphere ke
-  gird 6 nodes bharte hain, percentage 0 se 100 tak jata hai aur right side
-  *found on your PC* cards real data se bharte hain. Phir results list.
-- **Cleaner** — 9 categories (User temp, Windows temp, update cache, delivery
-  optimization, thumbnails, recycle bin, crash dumps, web cache, prefetch).
-  Har category ka size dikhta hai, tick se on/off, total upar.
-- **Speed** — live meters, **Trim** memory, startup apps list, **Power plan**
-  (Balanced / High) — ek click.
-- **Privacy** — telemetry, advertising ID, hibernation file, visual effects.
-  Har switch reversible hai.
-- **Benchmark** — asli CPU + memory + disk test, score, 5 metric cells aur
-  waveform. Optimize ke baad dobara chala kar farq dekhein.
-- **What changed** — har tabdeeli ki list + **Undo** button.
-- **Ask Zyon** box — Ctrl+K: "clean", "memory", "dns", "benchmark" likh kar
-  seedha action.
-- **Do zubaan** — English aur Roman Urdu (settings install folder mein save
-  hoti hain).
+- **Home** — health score gauge (64 ticks, number count-up, breathing head
+  glow), 6 health rows, *Optimize now*, live CPU / RAM / disk meters +
+  sparkline, CPU / RAM / GPU cards, 7-day history, aur *Creator: Hammad* card.
+- **Cleanup** — 9 tiles do groups mein: **System** (Cache, Temporary Files,
+  Logs, Recycle Bin, Old Windows) aur **Games and apps** (Browser cache,
+  Discord cache, Steam and Epic logs, Crash reports). Har tile par **asli size**
+  (jab kuch na ho to *Nothing to clean*), tick box, aur neeche **Clean**
+  button. Jo select hai uska total upar dikhta hai.
+- **Unlimited Booster** — **Boost now** button: RAM free karta hai, temp saaf
+  karta hai, DNS flush karta hai. Booster **on** karein to woh alag process
+  mein **background** chalta rehta hai — app band karne ke baad bhi (45 second
+  ka cycle, koi time limit nahi). Tray menu se bhi Boost now / Stop ho sakta
+  hai.
+- **Diagnosis** — PC grade (A–F), *Important / Heads up / Up to date* counts,
+  PC strip (CPU, RAM, Windows disk), aur cards: Memory/disk/power,
+  Windows/power, Graphics card, Network, Right now. Har issue par **Fix**
+  button (reversible) aur upar **Fix all**.
+- **Benchmark** — asli CPU + memory + disk test (sqrt loop, 320 MB memory
+  copy, 64 MB disk write/read) — score, 5 metric cells, waveform.
+- **What changed** — har kaam ka record + **Undo** (60 entries).
+- **Ask Zyon** — Ctrl+K ya titlebar ka search: "clean", "boost", "ram",
+  "dns", "benchmark", "diagnosis", "history", "admin", "undo"…
+- **Do zubaan** — English aur Roman Urdu (About modal se switch), setting save
+  rehti hai.
+- **Koi dead button nahi** — har button kuch karta hai; jo abhi nahi ho sakta
+  (jaise non-admin mode), woh saaf message deta hai.
 
 ### Mehfooz?
 Haan. App sirf woh files hataata hai jo Windows khud dobara bana leta hai
@@ -104,9 +126,12 @@ trimming, DNS flush, safe privacy tweaks, power plan, startup overview and a
 real benchmark. Everything runs locally — nothing is uploaded. **Free for
 everyone, forever.** Created by **Hammad**.
 
-The interface follows the original Zyon Optimizer: icon rail, top tabs, *My PC*
-health gauge, particle-sphere analysis flow, Cleaner, Speed, Privacy, Benchmark
-and *What changed*.
+The interface follows the original Zyon Optimizer: icon rail, custom
+frameless titlebar, hover glow, a **soft spotlight that follows the mouse** and
+the same **64-tick clock gauge** (the number counts up and the head breathes).
+
+Six screens: **Home**, **Cleanup**, **Unlimited Booster**, **Diagnosis**,
+**Benchmark**, **What changed**.
 
 ### Install (5 steps)
 1. Download [`release/ZyonSetup.exe`](release/ZyonSetup.exe).
@@ -119,8 +144,15 @@ and *What changed*.
    **Install**.
 5. Done. The app opens and then lives in the **notification area** only.
 
-> **Tray**: left click opens the app, right click gives Open / Open install
-> folder / About / **Exit**. The app never shows a taskbar button.
+> **Tray**: left click opens the app; right click gives *Open*, *Open install
+> folder*, **Boost now**, **Stop background booster**, *About*, *Exit*. The app
+> never shows a taskbar button.
+
+### Troubleshooting
+- Titlebar chip shows **Administrator** or **Limited**; limited mode cannot
+  change power plan / telemetry and says so.
+- About → **Open error log** (`%TEMP%\zyon-log.txt`) records every failed step.
+- The first scan takes 5–10 s because real disk sizes are being measured.
 
 ### Portable / no-install
 | Method | What to do | For |
@@ -133,21 +165,27 @@ The BAT launcher elevates itself and opens the same interface; it has no tray
 icon (that is the installed build).
 
 ### Features
-- **My PC** — health score gauge with tick arc, six health rows with *Fix*
-  links, live CPU / RAM / disk meters + sparkline, free-forever card.
-- **Optimize** — one click analysis (six areas), animated sphere with orbiting
-  nodes, per-area percentages, hardware cards, then a suggestion list with
-  checkboxes; a restore point is created first.
-- **Cleaner** — nine junk categories with real sizes and a live total.
-- **Speed** — memory trim, power plan (Balanced/High), startup app list, live
-  load meters.
-- **Privacy** — telemetry, advertising ID, hibernation file, visual effects;
-  every switch can be reverted.
-- **Benchmark** — real CPU/memory/disk measurement with score, metrics and a
-  waveform chart.
-- **What changed** — append-only history (60 entries) with **Undo**.
-- **Ask Zyon** — Ctrl+K command palette.
+- **Home** — 64-tick health gauge with count-up number, six health rows,
+  *Optimize now*, live CPU / RAM / disk meters + sparkline, hardware cards,
+  7-day history and the *Creator: Hammad* card.
+- **Cleanup** — nine cards in two groups (System: cache, temp, logs, recycle
+  bin, old Windows / Games and apps: browser cache, Discord, Steam+Epic logs,
+  crash reports) with **real sizes**, tick boxes, live selected total and one
+  **Clean** button.
+- **Unlimited Booster** — **Boost now** frees RAM, sweeps temp and flushes DNS.
+  Switch the booster on and it keeps working **in the background after the app
+  is closed** (45 s cycles, no time limit, separate process). Tray menu has
+  Boost now / Stop.
+- **Diagnosis** — grade card (A–F), Important / Heads up / Up to date counts,
+  PC strip, and cards for memory/disk/power, Windows/power, graphics card,
+  network and *Right now*. Every issue has a reversible **Fix**; **Fix all**
+  runs the safe bundle.
+- **Benchmark** — real CPU, memory and disk measurement with score, five metric
+  cells and a waveform.
+- **What changed** — history (60 entries) with **Undo**.
+- **Ask Zyon** — Ctrl+K palette.
 - **Two languages** — English and Roman Urdu.
+- **No dead buttons** — every control either works or explains why not.
 
 ### Is it safe?
 Yes. Only files Windows regenerates are removed (temp, thumbnails, prefetch,
@@ -171,7 +209,7 @@ regenerated with `python3 tools/make-icon.py` (needs Pillow).
 ### Checks that run on any OS
 ```bash
 node --check app/ui/app.js        # JS syntax
-node tools/smoke-test.js          # fake DOM: boots the HTA, clicks every tab / button
+node tools/smoke-test.js          # fake DOM: boots the HTA, clicks every screen / button
 python3 tools/check_ps.py         # parses all PowerShell files (needs tree-sitter)
 ./build-exe.sh                    # cross-compiles the real Windows EXE
 ```

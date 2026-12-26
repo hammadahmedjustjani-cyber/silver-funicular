@@ -23,7 +23,7 @@
 #include "payload.h"
 
 #define APP_TITLE    L"Zyon Optimizer"
-#define APP_VERSION  L"3.0.0"
+#define APP_VERSION  L"3.1.0"
 #define APP_CREATOR  L"Hammad"
 #define APP_EXE      L"ZyoonOptimizer.exe"
 #define APP_HTA      L"ZyoonOptimizer.hta"
@@ -40,6 +40,8 @@
 #define CMD_FOLDER   102
 #define CMD_ABOUT    103
 #define CMD_EXIT     104
+#define CMD_BOOST    105
+#define CMD_STOPBOOST 106
 
 static const wchar_t *APP_CLASS   = L"ZyonOptimizerTray";
 static const wchar_t *SETUP_CLASS = L"ZyonOptimizerSetup";
@@ -677,7 +679,7 @@ static void tray_add(void)
     if (!g_nid.hIcon) {
         g_nid.hIcon = LoadIconW(NULL, MAKEINTRESOURCEW(32512));
     }
-    lstrcpyW(g_nid.szTip, L"Zyon Optimizer - free for everyone");
+    lstrcpyW(g_nid.szTip, L"Zyon Optimizer - unlimited booster - free for everyone");
     lstrcpyW(g_nid.szInfoTitle, L"Zyon Optimizer is running");
     lstrcpyW(g_nid.szInfo,
              L"Right here in the notification area. Click the icon to open it.");
@@ -691,6 +693,18 @@ static void tray_remove(void)
     Shell_NotifyIconW(NIM_DELETE, &g_nid);
 }
 
+static void boost_command(const wchar_t *args)
+{
+    wchar_t dir[MAX_PATH];
+    wchar_t params[MAX_PATH * 4];
+
+    dir_of(g_self, dir, MAX_PATH);
+    wsprintfW(params,
+              L"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden "
+              L"-File \"%s\\lib\\booster.ps1\" %s", dir, args);
+    ShellExecuteW(NULL, L"open", L"powershell.exe", params, dir, SW_HIDE);
+}
+
 static void tray_menu(void)
 {
     HMENU menu;
@@ -700,6 +714,9 @@ static void tray_menu(void)
     menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, CMD_OPEN, L"Open Zyon Optimizer");
     AppendMenuW(menu, MF_STRING, CMD_FOLDER, L"Open install folder");
+    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(menu, MF_STRING, CMD_BOOST, L"Boost now (unlimited booster)");
+    AppendMenuW(menu, MF_STRING, CMD_STOPBOOST, L"Stop background booster");
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(menu, MF_STRING, CMD_ABOUT, L"About");
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
@@ -717,6 +734,10 @@ static void tray_menu(void)
         wchar_t dir[MAX_PATH];
         dir_of(g_self, dir, MAX_PATH);
         ShellExecuteW(NULL, L"open", dir, NULL, NULL, SW_SHOWNORMAL);
+    } else if (cmd == CMD_BOOST) {
+        boost_command(L"-Once");
+    } else if (cmd == CMD_STOPBOOST) {
+        boost_command(L"-Stop");
     } else if (cmd == CMD_ABOUT) {
         wchar_t msg[512];
         wsprintfW(msg,

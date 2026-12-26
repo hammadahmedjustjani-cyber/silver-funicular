@@ -1,4 +1,4 @@
-# Zyon Optimizer 3 — Kaam ka tareeqa (step by step)
+# Zyon Optimizer 3.1 — Kaam ka tareeqa (step by step)
 
 Yeh document bilkul shuru se aakhir tak batata hai ke **setup EXE kaise chalana
 hai**, app **kaise kaam karti hai**, aur andar **code kya karta hai**.
@@ -64,71 +64,82 @@ Install ke baad:
 * **Tray menu** (right click):
   * Open Zyon Optimizer
   * Open install folder
+  * **Boost now (unlimited booster)**
+  * **Stop background booster**
   * About
   * **Exit Zyon Optimizer** ← app poori band karne ka tareeqa
+    (booster chalta rehta hai — pehle *Stop* dabaiye).
 
 ---
 
-## 4. Har tab kya karta hai
+## 4. Har screen kya karta hai
 
-### My PC
-* Bara **arc gauge** — PC health percentage (ticks + pointer dot).
-* Neeche **What affects your health score**: 6 rows (junk files, memory
-  pressure, startup apps, telemetry, power plan, hibernation). Har row par
-  **Fix** link us tab par le jata hai.
-* **Optimize now** — seedha analysis shuru.
-* Right card: **live** CPU / RAM / disk meters + sparkline (har 2 second).
-* **Ask Zyon** box (Ctrl+K) — "clean", "memory", "dns", "benchmark" likh kar
-  seedha action.
-* **Creator: Hammad** card — FREE FOREVER.
+### Home
+* Bara **health gauge** — 64 fine ticks, jitna score utne ticks chamakte hain,
+  number **0 se target tak count** hota hai, gauge ke sire par **breathing
+  glow** (video wali animation).
+* Neeche **What affects your health score**: 6 rows, har row par asli value aur
+  **Fix** link.
+* **Optimize now** — confirmation ke baad cleanup + RAM + DNS + fixes ek sath
+  (Diagnosis screen par progress bar), phir dobara scan.
+* Right side: **live** CPU / RAM / disk meters + sparkline (har 2 second).
+* CPU / RAM / GPU cards, 7 din ka **history** chart, aur *Creator: Hammad*.
+* **Ask Zyon** — Ctrl+K ya titlebar ka search box.
 
-### Optimize (analysis)
-1. **Analyze my PC** dabaiye.
-2. Sphere ghoomta hai, gird 6 nodes (System, Processor, Memory, Storage,
-   Graphics card, Processes) bhartay hain, **percentage** 0 → 100 jata hai.
-3. Right side **FOUND ON YOUR PC** cards real data se bharte hain: Windows
-   build + version, CPU + cores, RAM + MHz, SSD/HDD + size, GPU, processes +
-   services.
-4. **Results**: jo behtar ho sakta hai (junk, RAM, DNS, telemetry, hibernation,
-   power plan) — tick karein → **Optimize now**. Pehle restore point, phir kaam,
-   progress bar ke sath.
+### Cleanup
+Do groups, 9 tiles, har tile par asli size (kuch na ho to *Nothing to clean*):
 
-### Cleaner
-9 categories, har ek ka **asli size** aur upar **TOTAL JUNK FOUND**:
+| Group | Tile | Kya saaf hota hai |
+|---|---|---|
+| System | Cache | `INetCache`, thumbnails, `Windows\Caches` |
+| System | Temporary Files | `%TEMP%` + `C:\Windows\Temp` |
+| System | Logs | `C:\Windows\Logs`, `WER`, `Panther`, `*.log` |
+| System | Recycle Bin | delete ki hui cheezein (**permanent**) |
+| System | Old Windows | `C:\Windows.old` (**permanent**, admin) |
+| Games and apps | Browser cache | Chrome / Edge / Opera GX / Firefox / Brave caches |
+| Games and apps | Discord cache | `%APPDATA%\discord` cache, code cache, GPU cache |
+| Games and apps | Steam and Epic logs | `Steam\logs`, `EpicGamesLauncher\Saved\Logs` + webcache |
+| Games and apps | Crash reports | `CrashDumps`, `Minidump`, `LiveKernelReports` |
 
-| Category | Kya saaf hota hai |
-|---|---|
-| User temp files | `%TEMP%` |
-| Windows temp | `C:\Windows\Temp` |
-| Windows update cache | `SoftwareDistribution\Download` |
-| Delivery optimization | update chunks cache |
-| Thumbnail cache | `thumbcache_*.db` |
-| Recycle bin | delete ki hui cheezein |
-| Crash dumps | `CrashDumps`, `Minidump` |
-| Browser & web cache | `INetCache` |
-| Prefetch | launch hints (default off) |
+* Tile par click = tick on/off (video jaisa white rounded tick).
+* Upar **Can free (selected)** total; **Clean** dabane par wohi items saaf hote
+  hain, progress bar chalta hai, aur asli farq (pehle/baad ka size) toast mein.
+* Neeche **Deep clean** card — `DISM /StartComponentCleanup /ResetBase`
+  (Windows update history dobara uninstall nahi ho sakti — warning di jati hai).
 
-Tick se category on/off, phir **Clean now**.
+### Unlimited Booster
+1. **Boost now** — ek dafa ka boost: RAM free (`EmptyWorkingSet`), temp sweep,
+   DNS flush. Kitna free hua woh asli number hai.
+2. **Turn on** — booster background worker start hota hai
+   (`lib/booster.ps1 -Loop`), alag `powershell.exe` process mein.
+   * Har **45 second**: RAM trim → 1 ghante se purani temp files → har 4th
+     cycle DNS flush.
+   * Status `%TEMP%\zyon-booster.json` mein likha jata hai; UI har 3 second
+     parh kar cycles / freed / uptime / last run dikhati hai.
+   * App band karne ke baad bhi chalta rehta hai (koi time limit nahi).
+   * Band karne ke liye **Turn off**, ya tray → *Stop background booster*
+     (stop flag file), ya Task Manager.
+   * Single instance: pehle se chal raha ho to dobara start nahi hota.
 
-### Speed
-* Live meters + sparkline.
-* **Trim** — free memory abhi.
-* Startup apps list (registry Run keys).
-* **Power plan**: Balanced / High — ek click.
-
-### Privacy
-4 switches (telemetry, advertising ID, hibernation file, visual effects).
-Har switch ek confirmation maangta hai aur **Undo** ho sakta hai.
+### Diagnosis
+1. **Analyze again** — asli scan (stats.ps1) chalta hai, progress bar, phir:
+   * **Grade** card (A–F + "Needs attention" + kitni cheezein behtar ho sakti
+     hain), columns **Important / Heads up / Up to date**, aur **PC strip**
+     (CPU, RAM + speed + sticks, Windows disk type).
+   * **Cards**: Memory, disk and power / Windows and power / Graphics card /
+     Network / Right now. Har issue row par reason + **Fix** button
+     (Windows/power rows par *Requires restart* tag).
+2. **Fix all** — safe bundle (cleanup + RAM + DNS + telemetry + power plan).
+   Har fix original value save karta hai → **What changed** se Undo.
 
 ### Benchmark
-* **Start benchmark** — asli test: CPU (sqrt loop, ~1.1 s), memory
-  (`Array.Copy` 10 × 32 MB), disk (write + read 64 MB).
-* Score + 5 cells (CPU ops/ms, memory MB/s, disk write/read MB/s, processes) +
-  **waveform** chart. Optimize se pehle aur baad mein chala kar compare karein.
+* **Run benchmark** — asli test: CPU (sqrt loop), memory (`Array.Copy`
+  10 × 32 MB), disk (write + read 64 MB).
+* Score + 5 cells + **waveform**. Pehle aur baad mein chala kar farq dekhein.
 
 ### What changed
-Har tabdeeli ka record (60 tak) — time, kaam, kitna free hua, aur **Undo**
-button (telemetry/adid/hibernate/visualfx/powerplan reversible hain).
+Har kaam ka record (60 tak) — waqt, kaam, kitna free hua, aur **Undo**
+(telemetry / adid / hibernate / visualfx / powerplan reversible).
 
 ---
 
@@ -160,9 +171,13 @@ taskbar button nahi banta.
 `WScript.Shell.Run` se PowerShell chalta hai, progress file poll hoti hai,
 canvas gauge / sphere / waveform / sparkline draw hotay hain.
 
-**4. `app/lib/actions.ps1`** — har kaam (clean, ramtrim, dnsflush, powerplan,
-telemetry, adid, hibernate, visualfx, restorepoint, diskopt, repair, benchmark,
-uninstall). Progress line protocol:
+**4. `app/lib/actions.ps1`** — har kaam (`quickboost, clean, boost, deepclean,
+ramtrim, dnsflush, recycle, powerplan, hibernate, telemetry, adid, visualfx,
+repair, diskopt, restorepoint, ping, uninstall, benchmark`). Cleaning helpers:
+`Clear-Cache`, `Clear-TempAll`, `Clear-Logs`, `Clear-BrowserCache`,
+`Clear-Discord`, `Clear-SteamLogs`, `Clear-CrashReports`, `Clear-OldWindows`,
+`Invoke-DeepClean`, `Remove-Glob` (size pehle naapta hai, phir delete karta hai,
+phir baad ka size — farq hi asli freed hai). Progress line protocol:
 
 ```
 LOG|free text
@@ -174,6 +189,12 @@ DONE|ok|err
 ```
 
 **5. `app/lib/stats.ps1` / `live.ps1`** — CIM/WMI se data, JSON file mein.
+`stats.ps1` junk sizes `.NET Directory.EnumerateFiles` se naapta hai (tez) aur
+browser/Discord/Steam caches glob patterns se.
+
+**5b. `app/lib/booster.ps1`** — background booster worker:
+`-Loop` (45 s cycle), `-Once`, `-Stop`, `-Status`; state
+`%TEMP%\zyon-booster.json`, stop flag `%TEMP%\zyon-booster.stop`.
 
 **6. `launcher/payload.h`** — `python3 tools/gen_payload.py` se banta hai:
 `app/` ka har file C array ban kar EXE ke andar chala jata hai.

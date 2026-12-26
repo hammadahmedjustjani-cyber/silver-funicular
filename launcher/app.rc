@@ -12,8 +12,8 @@ END
 1 24 "app.manifest"
 
 1 VERSIONINFO
-FILEVERSION     3,0,0,0
-PRODUCTVERSION  3,0,0,0
+FILEVERSION     3,1,0,0
+PRODUCTVERSION  3,1,0,0
 FILEFLAGSMASK   0x3fL
 FILEFLAGS       0x0L
 FILEOS          VOS_NT_WINDOWS32
@@ -26,12 +26,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Hammad"
             VALUE "FileDescription",  "Zyon Optimizer 3 - setup and tray launcher"
-            VALUE "FileVersion",      "3.0.0.0"
+            VALUE "FileVersion",      "3.1.0.0"
             VALUE "InternalName",     "ZyonOptimizer"
             VALUE "LegalCopyright",   "Free for everyone - MIT License. Created by Hammad."
             VALUE "OriginalFilename", "ZyonSetup.exe"
             VALUE "ProductName",      "Zyon Optimizer"
-            VALUE "ProductVersion",   "3.0.0.0"
+            VALUE "ProductVersion",   "3.1.0.0"
             VALUE "Comments",         "Free Windows optimizer for everyone. UI matches the original Zyon Optimizer. Runs in the notification area, asks for administrator permission once."
         END
     END

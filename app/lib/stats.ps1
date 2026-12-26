@@ -20,10 +20,32 @@ function Get-FolderBytes {
     if (-not (Test-Path -LiteralPath $Path)) { return [double]0 }
     $sum = [double]0
     try {
+        $files = [System.IO.Directory]::EnumerateFiles($Path, '*', [System.IO.SearchOption]::AllDirectories)
+        foreach ($file in $files) {
+            try { $sum += (New-Object System.IO.FileInfo $file).Length } catch { }
+        }
+        return $sum
+    } catch { }
+    try {
         foreach ($item in (Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue)) {
             $sum += $item.Length
         }
     } catch { }
+    return $sum
+}
+
+function Sum-GlobBytes {
+    param([string[]]$Patterns)
+    $sum = [double]0
+    foreach ($pattern in $Patterns) {
+        if ([string]::IsNullOrEmpty($pattern)) { continue }
+        try {
+            foreach ($item in (Get-Item -Path $pattern -Force -ErrorAction SilentlyContinue)) {
+                if ($item.PSIsContainer) { $sum += Get-FolderBytes $item.FullName }
+                else { $sum += $item.Length }
+            }
+        } catch { }
+    }
     return $sum
 }
 
@@ -101,18 +123,52 @@ foreach ($disk in (Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3')) {
 
 # ---------------------------------------------------------------- junk sizes
 $winDir = $env:SystemRoot
+$localApp = $env:LOCALAPPDATA
+$roamApp = $env:APPDATA
+$programFilesX86 = ${env:ProgramFiles(x86)}
+
+$browserPatterns = @(
+    (Join-Path $localApp 'Google\Chrome\User Data\*\Cache'),
+    (Join-Path $localApp 'Google\Chrome\User Data\*\Code Cache'),
+    (Join-Path $localApp 'Google\Chrome\User Data\*\GPUCache'),
+    (Join-Path $localApp 'Microsoft\Edge\User Data\*\Cache'),
+    (Join-Path $localApp 'Microsoft\Edge\User Data\*\Code Cache'),
+    (Join-Path $localApp 'Microsoft\Edge\User Data\*\GPUCache'),
+    (Join-Path $localApp 'Opera Software\Opera GX Stable\Cache'),
+    (Join-Path $localApp 'Opera Software\Opera GX Stable\Code Cache'),
+    (Join-Path $roamApp 'Opera Software\Opera GX Stable\Cache'),
+    (Join-Path $localApp 'Mozilla\Firefox\Profiles\*\cache2'),
+    (Join-Path $localApp 'BraveSoftware\Brave-Browser\User Data\*\Cache')
+)
+
+$discordPatterns = @(
+    (Join-Path $roamApp 'discord\Cache'),
+    (Join-Path $roamApp 'discord\Code Cache'),
+    (Join-Path $roamApp 'discord\GPUCache')
+)
+
+$steamPatterns = @(
+    (Join-Path $localApp 'EpicGamesLauncher\Saved\Logs'),
+    (Join-Path $localApp 'EpicGamesLauncher\Saved\webcache')
+)
+if ($env:ProgramFiles) { $steamPatterns += (Join-Path $env:ProgramFiles 'Steam\logs') }
+if ($programFilesX86) { $steamPatterns += (Join-Path $programFilesX86 'Steam\logs') }
+
 $junk = [pscustomobject]@{
-    temp      = Get-FolderBytes $env:TEMP
-    tempwin   = Get-FolderBytes (Join-Path $winDir 'Temp')
-    updates   = Get-FolderBytes (Join-Path $winDir 'SoftwareDistribution\Download')
-    delivery  = Get-FolderBytes (Join-Path $winDir 'ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization')
-    thumbs    = Get-FileSetBytes (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Explorer') 'thumbcache_*.db'
-    recycle   = Get-FolderBytes ($env:SystemDrive + '\$Recycle.Bin')
-    dumps     = (Get-FolderBytes (Join-Path $env:LOCALAPPDATA 'CrashDumps')) +
-                (Get-FolderBytes (Join-Path $winDir 'Minidump')) +
-                (Get-FolderBytes (Join-Path $winDir 'LiveKernelReports'))
-    inetcache = Get-FolderBytes (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\INetCache')
-    prefetch  = Get-FolderBytes (Join-Path $winDir 'Prefetch')
+    cache      = (Get-FolderBytes (Join-Path $localApp 'Microsoft\Windows\INetCache')) +
+                 (Get-FileSetBytes (Join-Path $localApp 'Microsoft\Windows\Explorer') 'thumbcache_*.db') +
+                 (Get-FolderBytes (Join-Path $localApp 'Microsoft\Windows\Caches'))
+    temp       = (Get-FolderBytes $env:TEMP) + (Get-FolderBytes (Join-Path $winDir 'Temp'))
+    logs       = (Get-FolderBytes (Join-Path $winDir 'Logs')) +
+                 (Get-FolderBytes (Join-Path $localApp 'Microsoft\Windows\WER'))
+    recycle    = Get-FolderBytes ($env:SystemDrive + '\$Recycle.Bin')
+    browser    = Sum-GlobBytes $browserPatterns
+    discord    = Sum-GlobBytes $discordPatterns
+    steamlogs  = Sum-GlobBytes $steamPatterns
+    crash      = (Get-FolderBytes (Join-Path $localApp 'CrashDumps')) +
+                 (Get-FolderBytes (Join-Path $winDir 'Minidump')) +
+                 (Get-FolderBytes (Join-Path $winDir 'LiveKernelReports'))
+    oldwindows = Get-FolderBytes (Join-Path $env:SystemDrive 'Windows.old')
 }
 
 # ---------------------------------------------------------------- state

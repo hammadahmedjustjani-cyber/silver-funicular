@@ -93,6 +93,13 @@ function Get-FolderBytes {
     if (-not (Test-Path -LiteralPath $Path)) { return [double]0 }
     $sum = [double]0
     try {
+        $files = [System.IO.Directory]::EnumerateFiles($Path, '*', [System.IO.SearchOption]::AllDirectories)
+        foreach ($file in $files) {
+            try { $sum += (New-Object System.IO.FileInfo $file).Length } catch { }
+        }
+        return $sum
+    } catch { }
+    try {
         $items = Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue
         foreach ($item in $items) { $sum += $item.Length }
     } catch { }
@@ -521,12 +528,209 @@ function Invoke-Benchmark {
 }
 
 # --------------------------------------------------------------------------
+# cleaner helpers used by the Cleanup screen
+# --------------------------------------------------------------------------
+function Remove-Glob {
+    param([string[]]$Patterns)
+    $freed = [double]0
+    foreach ($pattern in $Patterns) {
+        if ([string]::IsNullOrEmpty($pattern)) { continue }
+        try {
+            $items = Get-ChildItem -Path $pattern -Force -ErrorAction SilentlyContinue
+            foreach ($item in $items) {
+                if ($item.PSIsContainer) {
+                    $before = Get-FolderBytes $item.FullName
+                    Remove-Children $item.FullName
+                    Remove-Item -LiteralPath $item.FullName -Recurse -Force -ErrorAction SilentlyContinue
+                    $after = Get-FolderBytes $item.FullName
+                    $freed += [Math]::Max(0, ($before - $after))
+                } else {
+                    $size = $item.Length
+                    $done = $false
+                    try {
+                        Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop
+                        $done = $true
+                    } catch { $done = $false }
+                    if ($done) { $freed += $size }
+                }
+            }
+        } catch { }
+    }
+    return $freed
+}
+
+function Clear-Cache {
+    Step 'cache' 'run' ''
+    $patterns = @(
+        (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\INetCache\*'),
+        (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Explorer\thumbcache_*.db'),
+        (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Caches\*'),
+        (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\WebCache\*.log')
+    )
+    $freed = Remove-Glob $patterns
+    Add-Freed $freed
+    Step 'cache' 'done' (Format-Size $freed)
+}
+
+function Clear-TempAll {
+    Step 'temp' 'run' ''
+    $freed = [double]0
+    $targets = @($env:TEMP, (Join-Path $env:SystemRoot 'Temp'))
+    foreach ($path in $targets) {
+        if ([string]::IsNullOrEmpty($path)) { continue }
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $before = Get-FolderBytes $path
+        Remove-Children $path
+        $after = Get-FolderBytes $path
+        $freed += [Math]::Max(0, ($before - $after))
+    }
+    Add-Freed $freed
+    Step 'temp' 'done' (Format-Size $freed)
+}
+
+function Clear-Logs {
+    Step 'logs' 'run' ''
+    $patterns = @(
+        (Join-Path $env:SystemRoot 'Logs\*'),
+        (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\WER\*'),
+        (Join-Path $env:LOCALAPPDATA 'Temp\*.log'),
+        (Join-Path $env:SystemRoot 'Panther\*.log')
+    )
+    $freed = Remove-Glob $patterns
+    Add-Freed $freed
+    Step 'logs' 'done' (Format-Size $freed)
+}
+
+function Clear-BrowserCache {
+    Step 'browser' 'run' ''
+    $local = $env:LOCALAPPDATA
+    $roam = $env:APPDATA
+    $patterns = @(
+        (Join-Path $local 'Google\Chrome\User Data\*\Cache\*'),
+        (Join-Path $local 'Google\Chrome\User Data\*\Code Cache\*'),
+        (Join-Path $local 'Google\Chrome\User Data\*\GPUCache\*'),
+        (Join-Path $local 'Microsoft\Edge\User Data\*\Cache\*'),
+        (Join-Path $local 'Microsoft\Edge\User Data\*\Code Cache\*'),
+        (Join-Path $local 'Microsoft\Edge\User Data\*\GPUCache\*'),
+        (Join-Path $local 'Opera Software\Opera GX Stable\Cache\*'),
+        (Join-Path $local 'Opera Software\Opera GX Stable\Code Cache\*'),
+        (Join-Path $roam 'Opera Software\Opera GX Stable\Cache\*'),
+        (Join-Path $local 'Mozilla\Firefox\Profiles\*\cache2\*'),
+        (Join-Path $local 'BraveSoftware\Brave-Browser\User Data\*\Cache\*')
+    )
+    $freed = Remove-Glob $patterns
+    Add-Freed $freed
+    Step 'browser' 'done' (Format-Size $freed)
+}
+
+function Clear-Discord {
+    Step 'discord' 'run' ''
+    $roam = $env:APPDATA
+    $patterns = @(
+        (Join-Path $roam 'discord\Cache\*'),
+        (Join-Path $roam 'discord\Code Cache\*'),
+        (Join-Path $roam 'discord\GPUCache\*'),
+        (Join-Path $roam 'discordcanary\Cache\*')
+    )
+    $freed = Remove-Glob $patterns
+    Add-Freed $freed
+    Step 'discord' 'done' (Format-Size $freed)
+}
+
+function Clear-SteamLogs {
+    Step 'steamlogs' 'run' ''
+    $patterns = @()
+    if ($env:ProgramFiles) { $patterns += (Join-Path $env:ProgramFiles 'Steam\logs\*') }
+    if (${env:ProgramFiles(x86)}) { $patterns += (Join-Path ${env:ProgramFiles(x86)} 'Steam\logs\*') }
+    if ($env:LOCALAPPDATA) {
+        $patterns += (Join-Path $env:LOCALAPPDATA 'EpicGamesLauncher\Saved\Logs\*')
+        $patterns += (Join-Path $env:LOCALAPPDATA 'EpicGamesLauncher\Saved\webcache\*')
+    }
+    $freed = Remove-Glob $patterns
+    Add-Freed $freed
+    Step 'steamlogs' 'done' (Format-Size $freed)
+}
+
+function Clear-CrashReports {
+    Clear-Dumps
+}
+
+function Clear-OldWindows {
+    Step 'oldwindows' 'run' ''
+    $target = Join-Path $env:SystemDrive 'Windows.old'
+    $freed = [double]0
+    if (Test-Path -LiteralPath $target) {
+        $before = Get-FolderBytes $target
+        try {
+            & cmd.exe /c "takeown /f `"$target`" /r /d y >nul 2>&1 & icacls `"$target`" /grant *S-1-5-32-544:F /t /c /q >nul 2>&1 & rd /s /q `"$target`" >nul 2>&1"
+        } catch { }
+        Start-Sleep -Milliseconds 900
+        $after = Get-FolderBytes $target
+        $freed = [Math]::Max(0, ($before - $after))
+    }
+    Add-Freed $freed
+    Step 'oldwindows' 'done' (Format-Size $freed)
+}
+
+function Invoke-DeepClean {
+    Step 'deepclean' 'run' ''
+    Pct 10
+    Log 'removing old Windows component versions - this can take a few minutes'
+    $dism = Join-Path $env:SystemRoot 'System32\Dism.exe'
+    if (-not (Test-Path $dism)) { $dism = 'Dism.exe' }
+    try {
+        $out = & $dism /Online /Cleanup-Image /StartComponentCleanup /ResetBase 2>&1
+        $i = 0
+        foreach ($line in $out) {
+            $i++
+            if ($i % 12 -eq 0) { Pct ([int](10 + ($i % 70))) }
+            Log ([string]$line)
+        }
+    } catch { Log 'dism could not run' }
+    Pct 95
+    Step 'deepclean' 'done' ''
+    Pct 100
+}
+
+function Get-BoosterFreed {
+    $path = Join-Path $env:TEMP 'zyon-booster.json'
+    if (-not (Test-Path -LiteralPath $path)) { return [double]0 }
+    try {
+        $raw = [System.IO.File]::ReadAllText($path)
+        if (-not $raw) { return [double]0 }
+        $obj = ConvertFrom-Json $raw
+        if ($obj -and $null -ne $obj.freed) { return [double]$obj.freed }
+    } catch { }
+    return [double]0
+}
+
+function Invoke-BoostNow {
+    Step 'boost' 'run' ''
+    Pct 12
+    $before = Get-BoosterFreed
+    $script = Join-Path $PSScriptRoot 'booster.ps1'
+    if (Test-Path $script) {
+        try {
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$script" -Once | Out-Null
+        } catch { Log 'booster worker did not answer' }
+    }
+    Pct 85
+    $after = Get-BoosterFreed
+    $delta = $after - $before
+    if ($delta -lt 0) { $delta = 0 }
+    Add-Freed $delta
+    Log ('booster freed ' + (Format-Size $delta))
+    Step 'boost' 'done' (Format-Size $delta)
+    Pct 100
+}
+
+# --------------------------------------------------------------------------
 # task definitions
 # --------------------------------------------------------------------------
 function Invoke-CleanSet {
     param([string]$Ids)
     $list = @()
-    if ([string]::IsNullOrEmpty($Ids)) { $Ids = 'temp,temp-win,updates,delivery,thumbs,recycle,dumps,inetcache' }
+    if ([string]::IsNullOrEmpty($Ids)) { $Ids = 'cache,temp,logs,browser,discord,steamlogs,crash' }
     foreach ($part in $Ids.Split(',')) {
         $v = $part.Trim()
         if ($v.Length -gt 0) { $list += $v }
@@ -537,17 +741,24 @@ function Invoke-CleanSet {
         $index++
         if ($count -gt 0) { Pct ([int](($index - 1) * 100 / $count)) }
         switch ($id) {
-            'temp'      { Clear-Folder 'temp' $env:TEMP }
-            'temp-win'  { Clear-Folder 'temp-win' (Join-Path $env:SystemRoot 'Temp') }
-            'updates'   { Clear-Folder 'updates' (Join-Path $env:SystemRoot 'SoftwareDistribution\Download') }
-            'delivery'  { Clear-Folder 'delivery' (Join-Path $env:SystemRoot 'ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization') }
-            'inetcache' { Clear-Folder 'inetcache' (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\INetCache') }
-            'thumbs'    { Clear-Thumbnails }
-            'recycle'   { Clear-Recycle }
-            'dumps'     { Clear-Dumps }
-            'prefetch'  { Clear-Prefetch }
-            'logs'      { Clear-Folder 'logs' (Join-Path $env:SystemRoot 'Logs') }
-            default     { Step $id 'skip' '' }
+            'cache'      { Clear-Cache }
+            'temp'       { Clear-TempAll }
+            'temp-win'   { Clear-Folder 'temp-win' (Join-Path $env:SystemRoot 'Temp') }
+            'logs'       { Clear-Logs }
+            'recycle'    { Clear-Recycle }
+            'browser'    { Clear-BrowserCache }
+            'discord'    { Clear-Discord }
+            'steamlogs'  { Clear-SteamLogs }
+            'crash'      { Clear-CrashReports }
+            'oldwindows' { Clear-OldWindows }
+            'deepclean'  { Invoke-DeepClean }
+            'updates'    { Clear-Folder 'updates' (Join-Path $env:SystemRoot 'SoftwareDistribution\Download') }
+            'delivery'   { Clear-Folder 'delivery' (Join-Path $env:SystemRoot 'ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization') }
+            'inetcache'  { Clear-Folder 'inetcache' (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\INetCache') }
+            'thumbs'     { Clear-Thumbnails }
+            'dumps'      { Clear-Dumps }
+            'prefetch'   { Clear-Prefetch }
+            default      { Step $id 'skip' '' }
         }
     }
     Pct 100
@@ -566,26 +777,27 @@ Pct 0
 
 switch ($act) {
     'quickboost' {
-        Step 'temp' 'run' ''
-        Clear-Folder 'temp' $env:TEMP
+        Clear-Cache
         Pct 12
-        Clear-Folder 'temp-win' (Join-Path $env:SystemRoot 'Temp')
-        Pct 24
-        Clear-Folder 'updates' (Join-Path $env:SystemRoot 'SoftwareDistribution\Download')
-        Pct 36
-        Clear-Folder 'delivery' (Join-Path $env:SystemRoot 'ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization')
-        Pct 48
-        Clear-Thumbnails
-        Pct 58
+        Clear-TempAll
+        Pct 30
+        Clear-Logs
+        Pct 42
+        Clear-BrowserCache
+        Pct 54
+        Clear-Discord
+        Pct 62
+        Clear-SteamLogs
+        Pct 68
         Clear-Dumps
-        Pct 66
-        Clear-Recycle
         Pct 76
-        Clear-Folder 'inetcache' (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\INetCache')
+        Clear-Recycle
         Pct 84
         Invoke-DnsFlush
         Pct 92
         Invoke-RamTrim
+        Pct 98
+        Invoke-BoostNow
         Pct 100
     }
     'clean' {
@@ -628,6 +840,12 @@ switch ($act) {
     }
     'ping' {
         Invoke-PingTest
+    }
+    'boost' {
+        Invoke-BoostNow
+    }
+    'deepclean' {
+        Invoke-DeepClean
     }
     'benchmark' {
         Invoke-Benchmark
