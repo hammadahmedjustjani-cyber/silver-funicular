@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  ZYOON Free Optimizer - EXE builder (Linux / macOS / WSL / GitHub Actions)
+#  Zyon Optimizer 3 - EXE builder (Linux / macOS / WSL / GitHub Actions)
 #
-#  Cross-compiles the native Windows launcher with Zig (no Windows needed) and
-#  embeds the whole app/ folder inside it.  Output: release/ZyoonFreeOptimizer.exe
+#  Cross-compiles the Windows setup + tray launcher with Zig (no Windows PC
+#  needed) and embeds the whole app/ folder inside it.
 #
-#  Requirements: python3 and zig  (installed automatically by GitHub Actions via
-#  `pip install ziglang`, or locally with the same command).
+#  Output:
+#      release/ZyonSetup.exe             <- give this file to people
+#      release/ZyoonFreeOptimizer.exe    <- identical copy, old download link
+#
+#  Requirements: python3 and zig  (`pip3 install ziglang`)
 # =============================================================================
 set -euo pipefail
 
@@ -32,8 +35,12 @@ echo "zig: $ZIG  ($("$ZIG" version))"
 
 mkdir -p release
 
-echo "[1/4] rendering icons + logo"
-python3 tools/gen_icon.py
+echo "[1/4] app icon (app/assets/zyoon.ico)"
+if python3 -c "import PIL" >/dev/null 2>&1; then
+    python3 tools/make-icon.py
+else
+    echo "      Pillow not installed - using the icon already in app/assets/"
+fi
 
 echo "[2/4] packing app/ into launcher/payload.h"
 python3 tools/gen_payload.py
@@ -41,23 +48,29 @@ python3 tools/gen_payload.py
 echo "[3/4] compiling resources (icon, version info, admin manifest)"
 "$ZIG" rc /fo launcher/app.res launcher/app.rc
 
-echo "[4/4] linking ZyoonFreeOptimizer.exe"
+echo "[4/4] linking ZyonSetup.exe"
 "$ZIG" cc \
     -target x86_64-windows-gnu \
     -O2 -s \
     -Wl,--subsystem,windows \
-    -o release/ZyoonFreeOptimizer.exe \
-    launcher/launcher.c launcher/app.res
+    -o release/ZyonSetup.exe \
+    launcher/zyon.c launcher/app.res \
+    -lole32 -lshell32 -luser32 -lgdi32 -ladvapi32
+
+# keep the old download name working - same bytes, different file name
+cp -f release/ZyonSetup.exe release/ZyoonFreeOptimizer.exe
 
 echo
-echo "built: release/ZyoonFreeOptimizer.exe"
-ls -la release/ZyoonFreeOptimizer.exe
+ls -la release/ZyonSetup.exe release/ZyoonFreeOptimizer.exe
 python3 - <<'PY'
 import struct
-data = open('release/ZyoonFreeOptimizer.exe', 'rb').read()
-pe = struct.unpack_from('<I', data, 0x3c)[0]
-subsystem = struct.unpack_from('<H', data, pe + 24 + 68)[0]
-print('size      : %d bytes' % len(data))
-print('format    : PE32+ x86_64 (Windows)')
-print('subsystem : %s' % ('GUI' if subsystem == 2 else 'console'))
+for name in ('release/ZyonSetup.exe',):
+    data = open(name, 'rb').read()
+    pe = struct.unpack_from('<I', data, 0x3c)[0]
+    subsystem = struct.unpack_from('<H', data, pe + 24 + 68)[0]
+    print()
+    print('file      : %s' % name)
+    print('size      : %d bytes (%.1f MB)' % (len(data), len(data) / 1048576.0))
+    print('format    : PE32+ x86_64 (Windows)')
+    print('subsystem : %s' % ('GUI' if subsystem == 2 else 'console'))
 PY

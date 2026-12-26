@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="app/assets/logo.png" width="120" alt="ZYOON">
+  <img src="app/assets/logo.png" width="120" alt="Zyon Optimizer">
 </p>
 
-<h1 align="center">Zyon Optimizer <sub><sup>(ZYOON Free Optimizer)</sup></sub></h1>
+<h1 align="center">Zyon Optimizer 3 <sub><sup>(ZYOON Free Optimizer)</sup></sup></h1>
 
 <p align="center">
-  <b>100% free · no ads · no sign-up · open source</b><br>
+  <b>100% free · no ads · no sign-up · open source · created by Hammad</b><br>
   <sub>Roman Urdu neeche, English version further down.<br>
   Kaam kaise hota hai (code ke sath): <a href="docs/KAAM-KA-TAREEQA.md"><b>docs/KAAM-KA-TAREEQA.md</b></a></sub>
 </p>
@@ -15,193 +15,227 @@
 ## Roman Urdu
 
 ### Yeh kya hai?
-**ZYOON Free Optimizer** ek chhota, tez Windows optimizer hai jo aap ke PC ka
-kachra saaf karta hai, memory free karta hai, DNS cache flush karta hai aur
-boot ko halka banata hai. Sab kuch aap ke PC par hota hai — kuch bhi internet
-par upload nahi hota. Yeh **sab ke liye hamesha free** hai.
+**Zyon Optimizer** ek tez Windows optimizer hai jo aap ke PC ka kachra saaf
+karta hai, memory free karta hai, DNS cache flush karta hai, privacy tweaks
+lagata hai aur benchmark chala kar score dikhata hai. Sab kuch aap ke PC par
+hota hai — kuch bhi internet par upload nahi hota. **Sab ke liye hamesha free.**
+Banane wala: **Hammad**.
 
-### Kaise chalayein?
+UI bilkul original Zyon Optimizer jaisi hai: left icon rail, upar tabs,
+*My PC* health gauge, particle sphere wala analysis, Cleaner, Speed, Privacy,
+Benchmark aur *What changed*.
 
-| Tareeqa | Kya karein | Kis ke liye |
-|---|---|---|
-| **EXE** (sab se asaan) | `release\ZyoonFreeOptimizer.exe` par double click | Normal users — kuch install nahi karna parta |
-| **BAT file** | `ZyoonFreeOptimizer.bat` par double click | Jab EXE na chale / portable folder |
-| **Direct app** | `app\ZyoonOptimizer.hta` par double click | Developers / testing |
+### Setup EXE kaise chalayein (asaan 5 qadam)
+1. **Download** karein: [`release/ZyonSetup.exe`](release/ZyonSetup.exe)
+   (branch raw link neeche diya hai).
+2. File par **double click** karein.
+3. Windows poochhega *"Do you want to allow this app to make changes?"* —
+   **Yes** dabaiye. (Yeh installer ki **install permission** hai. Alag se
+   "Run as administrator" karne ki zaroorat **nahi**.)
+4. Setup window mein **install location** chunein (default
+   `C:\Users\<aap>\AppData\Local\ZyonOptimizer`) — *Browse...* se koi bhi
+   folder chun sakte hain — phir **Install** dabaiye.
+5. Bas! App khud khul jayegi aur neeche clock ke paas **tray icon** mein
+   rehne lagegi. Aage se Desktop / Start Menu shortcut se kholein.
 
-EXE aur BAT dono khud **administrator** ke ijaazat maangte hain (Windows ka
-UAC popup). Ijaazat dein — gehri safai ke liye zaroori hai. "No" karne par app
-phir bhi chalega, sirf *Limited mode* mein (us waqt sidebar mein peela chip
-dikhega, us par click karke elevate kar sakte hain).
+> **Tray (notification area)**: icon par **left click** = app kholein,
+> **right click** = menu (Open / Open install folder / About / **Exit**).
+> App **taskbar mein nahi** dikhti — sirf tray mein rehti hai.
+> Exit karna ho to tray icon par right click → *Exit Zyon Optimizer*.
 
 ### Kya kya karta hai?
-UI original Zyon Optimizer jaisi hai: left icon rail, upar tabs, particle sphere aur
-"sab kuch check karo" wala AI-style flow.
-
-- **Smart tab** — bara button *Analyze my PC*. 6 cheezein check hoti hain (System,
-  Processor, Memory, Storage, Graphics card, Processes and services), ring par
-  nodes bharte hain aur right side "found on your PC" cards (Windows build, CPU,
-  RAM + MHz, SSD/HDD + size, GPU) real data se bhartay hain.
-- **Results** — jo behtar ho sakta hai list ban jati hai (junk files, busy RAM,
-  purana DNS cache, telemetry, hibernation, power plan) — tick karein aur
-  *Optimize now*. Pehle **restore point** banta hai, phir kaam hota hai.
-- **Performance** — live CPU/RAM/disk bars + sparkline, memory trim, power plan,
-  startup apps.
-- **Network** — adapter / IPv4 / gateway / DNS / link speed, DNS flush,
-  latency test.
-- **Privacy** — telemetry & diagnostics off, advertising ID off.
-- **Optional** — hibernation file (kai GB), visual effects for speed,
-  delivery-optimization cache, prefetch.
+- **My PC** — PC health score (arc gauge), 6 health rows (junk, memory,
+  startup apps, telemetry, power plan, hibernation) + *Fix* links, live CPU /
+  RAM / disk meters aur sparkline, "Creator: Hammad" card.
+- **Optimize** — *Analyze my PC*: 6 cheezein check hoti hain (System,
+  Processor, Memory, Storage, Graphics card, Processes and services), sphere ke
+  gird 6 nodes bharte hain, percentage 0 se 100 tak jata hai aur right side
+  *found on your PC* cards real data se bharte hain. Phir results list.
+- **Cleaner** — 9 categories (User temp, Windows temp, update cache, delivery
+  optimization, thumbnails, recycle bin, crash dumps, web cache, prefetch).
+  Har category ka size dikhta hai, tick se on/off, total upar.
+- **Speed** — live meters, **Trim** memory, startup apps list, **Power plan**
+  (Balanced / High) — ek click.
+- **Privacy** — telemetry, advertising ID, hibernation file, visual effects.
+  Har switch reversible hai.
+- **Benchmark** — asli CPU + memory + disk test, score, 5 metric cells aur
+  waveform. Optimize ke baad dobara chala kar farq dekhein.
 - **What changed** — har tabdeeli ki list + **Undo** button.
-- **Ask Zyon…** box — Ctrl+K se search: "clean", "memory", "dns" likh kar seedha action.
-- **Do zubaan** — English aur Roman Urdu (har text translated).
+- **Ask Zyon** box — Ctrl+K: "clean", "memory", "dns", "benchmark" likh kar
+  seedha action.
+- **Do zubaan** — English aur Roman Urdu (settings install folder mein save
+  hoti hain).
 
 ### Mehfooz?
 Haan. App sirf woh files hataata hai jo Windows khud dobara bana leta hai
-(thumbnails, prefetch, update cache, temp). Aap ke documents, downloads,
-photos aur installed programs ko **kabhi** nahi chhua jata. Koi registry
-"cleaner" jaisa risky kaam nahi hota.
+(thumbnails, prefetch, update cache, temp). Documents, downloads, photos aur
+installed programs ko **kabhi** nahi chhua jata. Jo bhi Windows setting badalti
+hai, *What changed* se **Undo** ho sakti hai. Pehle **restore point** bhi banta
+hai (administrator mode mein).
+
+### Uninstall kaise karein?
+- Windows **Settings → Apps → Zyon Optimizer → Uninstall**, **ya**
+- tray icon → right click → **Exit**, phir install folder mein
+  `ZyonOptimizer.exe --uninstall` chalayein.
+
+Uninstaller shortcut, startup entry, registry entry aur folder — sab hata deta
+hai.
 
 ### Free hai?
-Haan — **sab ke liye hamesha**. MIT license: istemal karein, badlein, share
-karein, apne naam se bhi (credit rakhna behtar hai). Koi trial nahi, koi
-premium tier nahi, koi ad nahi, koi data collection nahi.
+Haan — **sab ke liye hamesha**. MIT license. Koi trial nahi, koi premium tier
+nahi, koi ad nahi, koi account nahi, koi data collection nahi.
 
 ### Khud build karna hai?
 ```bash
-pip3 install ziglang          # ek dafa
-./build-exe.sh                # release/ZyoonFreeOptimizer.exe ban jayegi
+pip3 install ziglang          # ek dafa (Windows EXE cross-compile)
+./build-exe.sh                # release/ZyonSetup.exe ban jayegi
 ```
 Windows par: `build-exe.bat` (python + zig chahiye).
-Poora app `app/` folder mein hai aur EXE ke andar embed hota hai.
+Poora app `app/` folder mein hai aur EXE ke andar embed hota hai; icon
+`tools/make-icon.py` se banta hai (Pillow chahiye).
 
 ---
 
 ## English
 
 ### What is it?
-**ZYOON Free Optimizer** is a small, fast Windows optimizer: it removes junk
-files, frees RAM, flushes the DNS cache and makes boot a little lighter.
-Everything runs locally with PowerShell — nothing is uploaded anywhere, ever.
-It is **free for everyone, forever**.
+**Zyon Optimizer** is a small, fast Windows optimizer: junk cleaning, memory
+trimming, DNS flush, safe privacy tweaks, power plan, startup overview and a
+real benchmark. Everything runs locally — nothing is uploaded. **Free for
+everyone, forever.** Created by **Hammad**.
 
-### Run it
+The interface follows the original Zyon Optimizer: icon rail, top tabs, *My PC*
+health gauge, particle-sphere analysis flow, Cleaner, Speed, Privacy, Benchmark
+and *What changed*.
 
-| Way | Do this | Best for |
+### Install (5 steps)
+1. Download [`release/ZyonSetup.exe`](release/ZyonSetup.exe).
+2. Double-click it.
+3. Windows asks *"Do you want to allow this app to make changes?"* → **Yes**
+   (this is the install permission prompt — no right-click *Run as
+   administrator* needed).
+4. Choose the **install location** (default
+   `%LOCALAPPDATA%\ZyonOptimizer`; *Browse...* for another folder) and press
+   **Install**.
+5. Done. The app opens and then lives in the **notification area** only.
+
+> **Tray**: left click opens the app, right click gives Open / Open install
+> folder / About / **Exit**. The app never shows a taskbar button.
+
+### Portable / no-install
+| Method | What to do | For |
 |---|---|---|
-| **EXE** | double click `release\ZyoonFreeOptimizer.exe` | nothing to install, just works |
-| **BAT** | double click `ZyoonFreeOptimizer.bat` | portable folder / no EXE |
-| **HTA** | double click `app\ZyoonOptimizer.hta` | hacking on the UI |
+| **Setup EXE** | download and run `release/ZyonSetup.exe` | normal users |
+| **BAT file** | double-click `ZyoonFreeOptimizer.bat` | portable folder, no install |
+| **Direct app** | double-click `app/ZyoonOptimizer.hta` | development / testing |
 
-The EXE and the BAT both request administrator rights (Windows UAC prompt).
-Say yes for the deepest clean; if you say no, the app still runs in
-*limited mode* and the sidebar chip lets you elevate later.
+The BAT launcher elevates itself and opens the same interface; it has no tray
+icon (that is the installed build).
 
 ### Features
-| Tab | What it does |
-|---|---|
-| Smart | One-click analysis of 6 areas (system, CPU, memory, storage, GPU, processes) with an animated ring, then a results list and *Optimize now* (which creates a restore point first) |
-| Performance | Live CPU / RAM / disk bars + sparkline, memory trim, power plan, startup app count |
-| Network | Adapter, IPv4, gateway, DNS, link speed, DNS cache flush, latency test |
-| Privacy | Telemetry & diagnostics off, advertising ID off - both reversible |
-| Optional | Hibernation file, visual effects for speed, delivery-optimization cache, prefetch |
-| What changed | History of every change with a one-click Undo |
-| Everywhere | English + Roman Urdu, `Ctrl+K` command box, admin elevation, no console windows |
+- **My PC** — health score gauge with tick arc, six health rows with *Fix*
+  links, live CPU / RAM / disk meters + sparkline, free-forever card.
+- **Optimize** — one click analysis (six areas), animated sphere with orbiting
+  nodes, per-area percentages, hardware cards, then a suggestion list with
+  checkboxes; a restore point is created first.
+- **Cleaner** — nine junk categories with real sizes and a live total.
+- **Speed** — memory trim, power plan (Balanced/High), startup app list, live
+  load meters.
+- **Privacy** — telemetry, advertising ID, hibernation file, visual effects;
+  every switch can be reverted.
+- **Benchmark** — real CPU/memory/disk measurement with score, metrics and a
+  waveform chart.
+- **What changed** — append-only history (60 entries) with **Undo**.
+- **Ask Zyon** — Ctrl+K command palette.
+- **Two languages** — English and Roman Urdu.
 
 ### Is it safe?
-Only files Windows rebuilds by itself are removed (thumbnails, prefetch,
-update/download caches, temp). Documents, downloads, photos and installed
-programs are never touched, and there is no risky registry "cleaning".
+Yes. Only files Windows regenerates are removed (temp, thumbnails, prefetch,
+update cache). Documents, downloads and installed programs are never touched.
+Windows settings are reversible from *What changed*, and a restore point is
+created before an optimization.
+
+### Uninstall
+Settings → Apps → Zyon Optimizer → Uninstall (or run
+`ZyonOptimizer.exe --uninstall`). Shortcuts, startup entry, registry entry and
+the install folder are removed.
 
 ### Build the EXE yourself
 ```bash
-pip3 install ziglang      # once
-./build-exe.sh            # -> release/ZyoonFreeOptimizer.exe
+pip3 install ziglang
+./build-exe.sh                  # -> release/ZyonSetup.exe
 ```
-The build cross-compiles a tiny native Win32 launcher with Zig, then embeds
-`app/` (HTML/CSS/JS UI + PowerShell engine + icons) into a single EXE.
-On Windows use `build-exe.bat`. The EXE is ~460 KB and needs no runtime:
-the UI opens with `mshta.exe`, which ships with every Windows install.
-
-Or skip the EXE entirely — `ZyoonFreeOptimizer.bat` starts the same app.
+On Windows use `build-exe.bat`. The build needs `python3` and `zig`; the icon is
+regenerated with `python3 tools/make-icon.py` (needs Pillow).
 
 ### Checks that run on any OS
 ```bash
-node --check app/ui/app.js        # UI script syntax
-node tools/smoke-test.js          # boots the UI against a fake DOM, clicks every button
-python3 tools/check_ps.py         # PowerShell scripts must parse cleanly
+node --check app/ui/app.js        # JS syntax
+node tools/smoke-test.js          # fake DOM: boots the HTA, clicks every tab / button
+python3 tools/check_ps.py         # parses all PowerShell files (needs tree-sitter)
+./build-exe.sh                    # cross-compiles the real Windows EXE
 ```
-`tools/check_ps.py` uses `pip install tree-sitter tree-sitter-powershell` (optional).
-The EXE itself is verified for PE32+ x86_64, GUI subsystem and embedded resources
-by `build-exe.sh`.
 
 ---
 
 ## Project layout
 
 ```
-ZyonFreeOptimizer.bat       portable launcher (double click, no EXE)
-build-exe.sh / .bat         rebuild the EXE (Linux/CI or Windows)
-release/
-  ZyoonFreeOptimizer.exe    ready-to-run build (GUI subsystem, admin manifest)
-app/
-  ZyoonOptimizer.hta        rail + tabs + the three Smart stages (HTML)
-  ui/theme.css              monochrome studio theme + every animation (CSS)
-  ui/app.js                 view state machine, particle sphere, analysis flow,
-                            findings, history/undo, i18n (EN + Roman Urdu)
-  lib/actions.ps1           the engine: clean / trim / flush / tweaks / repair
-  lib/stats.ps1             full system report (hardware, junk sizes, network)
-  lib/live.ps1              lightweight 2-second live meter
-  assets/logo*.png          brand marks used inside the app
-  assets/zyoon.ico          multi-size Windows icon (EXE + window)
+app/                     the app itself (embedded inside the EXE)
+  ZyoonOptimizer.hta     UI markup (HTA = HTML app, runs on mshta.exe)
+  assets/zyoon.ico       app icon (generated by tools/make-icon.py)
+  ui/theme.css           dark UI, IE11-safe (no CSS variables, no grid)
+  ui/app.js              all UI logic (ES5, no build step)
+  lib/stats.ps1          reads the PC, writes JSON
+  lib/live.ps1           quick CPU/RAM/disk sample for the live meters
+  lib/actions.ps1        every optimization task + benchmark, progress protocol
 launcher/
-  launcher.c                native launcher: unpacks app/ to %LOCALAPPDATA%, starts it
-  app.manifest              requireAdministrator + DPI aware
-  app.rc                    icon, version info, manifest resources
+  zyon.c                 ONE Windows EXE: setup mode + tray/app mode
+  app.rc                 icon, version info, manifest reference
+  app.manifest           requireAdministrator (auto elevation, no right click)
+  payload.h              generated: the whole app/ folder as C arrays
 tools/
-  gen_icon.py               draws the logo and the .ico (pure python, no deps)
-  gen_payload.py            turns app/ into launcher/payload.h
-  smoke-test.js             runs app.js against a fake DOM and clicks everything
-  check_ps.py               parses every PowerShell script (tree-sitter)
-docs/
-  KAAM-KA-TAREEQA.md        full "how everything works" guide (Roman Urdu)
-.github/workflows/build.yml builds the EXE on every push
+  gen_payload.py         app/  ->  payload.h
+  make-icon.py           draws zyoon.ico / logo.png with Pillow
+  smoke-test.js          fake-DOM click-through test
+  check_ps.py            PowerShell parser check
+build-exe.sh             Linux/macOS/WSL build (zig cross compile)
+build-exe.bat            Windows build
+ZyoonFreeOptimizer.bat   portable launcher (no install)
+release/ZyonSetup.exe    the setup + tray launcher people download
+docs/KAAM-KA-TAREEQA.md  step-by-step explanation in Roman Urdu
 ```
 
 ## How it works
 
-1. `ZyoonFreeOptimizer.exe` (Win32, ~466 KB) unpacks the embedded `app/` files
-   to `%LOCALAPPDATA%\ZyoonOptimizer` and launches `mshta.exe` on the HTA.
-2. The HTA is the whole UI: icon rail, tabs, particle sphere (canvas, 520 dots),
-   analysis animation, results and history.
-3. Buttons spawn `powershell.exe` (hidden) with `lib\actions.ps1`. Progress is
-   streamed through a small UTF-8 text file (`LOG|`, `STEP|`, `PCT|`, `TOTAL|`,
-   `DONE|`) that the UI polls - so the window never freezes, even during a
-   30-minute DISM repair.
-4. `lib\stats.ps1` writes the full hardware/junk report, `lib\live.ps1` writes a
-   tiny JSON every 2 seconds for the meters.
-5. Every change is recorded in `zyoon-history.txt` next to the app with the
-   reverse action, which is what powers the *What changed → Undo* tab.
-
-Read the full walk-through (with code) in [docs/KAAM-KA-TAREEQA.md](docs/KAAM-KA-TAREEQA.md).
+1. The EXE is a Win32 program (no .NET, no runtime). It embeds `app/` as raw
+   byte arrays in `launcher/payload.h`.
+2. **Setup mode** (no `ZyoonOptimizer.hta` next to the EXE): shows the window,
+   asks for the install folder, copies the payload, copies itself as
+   `ZyoonOptimizer.exe`, creates shortcuts, writes the uninstall registry key.
+3. **App mode** (HTA present): creates a hidden window + `NOTIFYICONDATA` tray
+   icon, then launches `mshta.exe` with the HTA. The HTA has
+   `showintaskbar="no"`, so no taskbar button. Closing the window keeps the tray
+   icon; *Exit* from the tray menu quits the process.
+4. `app.js` talks to PowerShell through `WScript.Shell.Run` and reads progress
+   from `%TEMP%\zyon-progress.txt` (line protocol `LOG|`, `STEP|`, `PCT|`,
+   `BENCH|`, `TOTAL|`, `DONE|`).
+5. The manifest requests `requireAdministrator`, so Windows elevates the app the
+   moment it starts — no manual *Run as administrator*.
 
 ## FAQ
 
-**Windows blocked the EXE / "unknown publisher"?**
-The EXE is not code-signed (signing certificates cost money and this project is
-free). Click *More info → Run anyway*, or use `ZyoonFreeOptimizer.bat`, or run
-`app\ZyoonOptimizer.hta` directly — all three start the same app.
+**Kya yeh PC slow kar dega?** Nahi. Yeh sirf kachra hataata hai aur reversible
+settings badalta hai; koi background service nahi chalti.
 
-**Does it need .NET, Python or an installer?**
-No. Only Windows itself (`mshta.exe` + PowerShell 5.1, both built in).
+**Taskbar mein icon kyun nahi?** Design hi aisa hai — app tray mein rehti hai.
+Taskbar se chhupana aap ki request thi.
 
-**Where do I uninstall it?**
-*About → Remove from this PC*, or just delete `%LOCALAPPDATA%\ZyoonOptimizer`.
-Nothing else is created (no services, no scheduled tasks, no browser extensions).
+**Antivirus flag kar raha hai?** Naya, unsigned EXE hai — VirusTotal par
+check karein ya khud code padhein/build karein.
 
-**Why does it ask for admin?**
-Clearing the Windows update cache, disabling telemetry and `SFC`/`DISM` need it.
-Everything that does not need admin also works in limited mode.
+**Internet chahiye?** Nahi. Sirf optional *latency test* network use karta hai.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Free for everyone, commercial use included.
+MIT — free for everyone. Created by **Hammad**.

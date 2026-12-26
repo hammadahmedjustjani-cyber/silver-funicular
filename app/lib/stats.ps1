@@ -117,9 +117,33 @@ $junk = [pscustomobject]@{
 
 # ---------------------------------------------------------------- state
 $startupCount = 0
+$startupItems = @()
 try {
     $startupCount = @(Get-CimInstance Win32_StartupCommand).Count
 } catch { }
+try {
+    $runKeys = @(
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run',
+        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run',
+        'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'
+    )
+    foreach ($key in $runKeys) {
+        if (-not (Test-Path $key)) { continue }
+        $props = Get-ItemProperty -Path $key -ErrorAction SilentlyContinue
+        if (-not $props) { continue }
+        foreach ($prop in $props.PSObject.Properties) {
+            if ($prop.Name -like 'PS*') { continue }
+            $cmd = [string]$prop.Value
+            if ($cmd.Length -eq 0) { continue }
+            $startupItems += [pscustomobject]@{
+                name     = [string]$prop.Name
+                command  = $cmd
+                location = $key
+            }
+        }
+    }
+} catch { }
+if ($startupCount -lt $startupItems.Count) { $startupCount = $startupItems.Count }
 
 $powerPlan = ''
 try {
@@ -240,6 +264,7 @@ $report = [pscustomobject]@{
     visualFx     = $visualFx
     adIdOff      = $adIdOff
     startupCount = $startupCount
+    startup      = @($startupItems)
     gpu          = $gpu
     ramSpeed     = $ramSpeed
     ramModules   = $ramModules

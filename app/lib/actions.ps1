@@ -417,6 +417,109 @@ function Invoke-PingTest {
     } catch { Step 'ping' 'skip' '' }
 }
 
+function Invoke-Benchmark {
+    Step 'bench-cpu' 'run' ''
+    Log 'measuring processor...'
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $ops = 0
+    $acc = [double]0
+    while ($sw.ElapsedMilliseconds -lt 1100) {
+        $j = 0
+        while ($j -lt 20000) {
+            $acc += [Math]::Sqrt($j)
+            $j++
+            $ops++
+        }
+    }
+    $sw.Stop()
+    $ms = [double]$sw.ElapsedMilliseconds
+    if ($ms -lt 1) { $ms = 1 }
+    $cpuScore = [int]($ops / $ms)
+    if ($cpuScore -lt 1) { $cpuScore = 1 }
+    Write-Line ('BENCH|cpu|' + $cpuScore)
+    Step 'bench-cpu' 'done' ($cpuScore.ToString() + ' ops/ms')
+    Log ('processor: ' + $cpuScore + ' ops/ms')
+    Pct 30
+
+    Step 'bench-mem' 'run' ''
+    Log 'measuring memory...'
+    $size = 33554432
+    $src = New-Object byte[] $size
+    $dst = New-Object byte[] $size
+    $rounds = 10
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    for ($k = 0; $k -lt $rounds; $k++) { [System.Array]::Copy($src, $dst, $size) }
+    $sw.Stop()
+    $mb = [double]($size * $rounds) / 1048576
+    $sec = [double]$sw.ElapsedMilliseconds / 1000
+    if ($sec -le 0.0005) { $sec = 0.0005 }
+    $memMbps = [int]($mb / $sec)
+    if ($memMbps -lt 1) { $memMbps = 1 }
+    Write-Line ('BENCH|memory|' + $memMbps)
+    Step 'bench-mem' 'done' ($memMbps.ToString() + ' MB/s')
+    Log ('memory: ' + $memMbps + ' MB/s')
+    Pct 55
+
+    Step 'bench-disk' 'run' ''
+    Log 'measuring the system drive...'
+    $path = Join-Path $env:TEMP 'zyon-bench.tmp'
+    $chunk = New-Object byte[] 4194304
+    $rnd = New-Object System.Random 7
+    $rnd.NextBytes($chunk)
+    $writeMbps = 0
+    $readMbps = 0
+    $totalMb = [double](4 * 16)
+    try {
+        $fs = [System.IO.File]::Create($path)
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        for ($k = 0; $k -lt 16; $k++) { $fs.Write($chunk, 0, $chunk.Length) }
+        $fs.Flush()
+        $fs.Close()
+        $sw.Stop()
+        $sec = [double]$sw.ElapsedMilliseconds / 1000
+        if ($sec -le 0.001) { $sec = 0.001 }
+        $writeMbps = [int]($totalMb / $sec)
+        if ($writeMbps -lt 1) { $writeMbps = 1 }
+
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $in = [System.IO.File]::OpenRead($path)
+        $buf = New-Object byte[] 4194304
+        while ($in.Read($buf, 0, $buf.Length) -gt 0) { }
+        $in.Close()
+        $sw.Stop()
+        $sec = [double]$sw.ElapsedMilliseconds / 1000
+        if ($sec -le 0.001) { $sec = 0.001 }
+        $readMbps = [int]($totalMb / $sec)
+        if ($readMbps -lt 1) { $readMbps = 1 }
+    } catch {
+        $writeMbps = 0
+        $readMbps = 0
+    }
+    Remove-Item $path -Force -ErrorAction SilentlyContinue
+    Write-Line ('BENCH|writing|' + $writeMbps)
+    Write-Line ('BENCH|reading|' + $readMbps)
+    Step 'bench-disk' 'done' ('' + $writeMbps + ' / ' + $readMbps + ' MB/s')
+    Log ('disk write ' + $writeMbps + ' MB/s, read ' + $readMbps + ' MB/s')
+    Pct 85
+
+    $procCount = 0
+    try { $procCount = @(Get-Process).Count } catch { $procCount = 0 }
+    Write-Line ('BENCH|processes|' + $procCount)
+
+    $score = [double]300
+    $score += [Math]::Min(9000, $cpuScore) * 0.05
+    $score += [Math]::Min(20000, $memMbps) * 0.012
+    $score += [Math]::Min(3000, $writeMbps) * 0.10
+    $score += [Math]::Min(6000, $readMbps) * 0.06
+    $score += [Math]::Min(300, $procCount) * 0.15
+    $final = [int][Math]::Round($score)
+    if ($final -lt 1) { $final = 1 }
+    Write-Line ('BENCH|score|' + $final)
+    Log ('score: ' + $final)
+    Pct 100
+    Step 'bench' 'done' ''
+}
+
 # --------------------------------------------------------------------------
 # task definitions
 # --------------------------------------------------------------------------
@@ -526,10 +629,13 @@ switch ($act) {
     'ping' {
         Invoke-PingTest
     }
+    'benchmark' {
+        Invoke-Benchmark
+    }
     'uninstall' {
         Step 'uninstall' 'run' ''
         $target = Split-Path -Parent $PSScriptRoot
-        if ($target -and ($target -match 'ZyoonOptimizer$')) {
+        if ($target -and ($target -match 'Zy[a-zA-Z]*nOptimizer$')) {
             $cmd = 'timeout /t 3 >nul & rmdir /s /q "' + $target + '"'
             Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $cmd -WindowStyle Hidden
         }

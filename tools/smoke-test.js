@@ -114,12 +114,19 @@ El.prototype.click = function () { this.fire('click'); };
 El.prototype.querySelectorAll = function (sel) { return select(this, sel); };
 El.prototype.querySelector = function (sel) { return select(this, sel)[0] || null; };
 El.prototype.getContext = function () {
+    const noop = function () { };
     return {
-        fillStyle: '', strokeStyle: '', lineWidth: 1,
-        clearRect: function () { }, fillRect: function () { },
-        beginPath: function () { }, moveTo: function () { }, lineTo: function () { },
-        closePath: function () { }, fill: function () { }, stroke: function () { },
-        createLinearGradient: function () { return { addColorStop: function () { } }; }
+        fillStyle: '', strokeStyle: '', lineWidth: 1, lineCap: '',
+        font: '', globalAlpha: 1, shadowBlur: 0, shadowColor: '',
+        clearRect: noop, fillRect: noop, strokeRect: noop,
+        beginPath: noop, moveTo: noop, lineTo: noop, arc: noop, ellipse: noop,
+        quadraticCurveTo: noop, bezierCurveTo: noop, roundRect: noop,
+        closePath: noop, fill: noop, stroke: noop, save: noop, restore: noop,
+        translate: noop, rotate: noop, scale: noop, setTransform: noop,
+        fillText: noop, strokeText: noop,
+        measureText: function () { return { width: 10 }; },
+        createLinearGradient: function () { return { addColorStop: noop }; },
+        createRadialGradient: function () { return { addColorStop: noop }; }
     };
 };
 
@@ -273,6 +280,10 @@ const STATS_JSON = JSON.stringify({
     adIdOff: false,
     visualFx: 0,
     startupCount: 9,
+    startup: [
+        { name: 'Steam', command: 'C:\\Steam\\steam.exe -silent', location: 'HKCU:\\...\\Run' },
+        { name: 'OneDrive', command: 'C:\\OneDrive\\OneDrive.exe /background', location: 'HKCU:\\...\\Run' }
+    ],
     gpu: 'NVIDIA GeForce GTX 970',
     mediaType: 'HDD',
     processes: 148,
@@ -302,6 +313,12 @@ const PROGRESS_TEXT = [
     'STEP|temp|run|',
     'STEP|temp|done|500 MB',
     'PCT|50',
+    'BENCH|cpu|4820',
+    'BENCH|memory|9140',
+    'BENCH|writing|486',
+    'BENCH|reading|912',
+    'BENCH|processes|148',
+    'BENCH|score|1187',
     'STEP|dns|done|',
     'TOTAL|524288000',
     'DONE|ok',
@@ -309,9 +326,9 @@ const PROGRESS_TEXT = [
 ].join('\r\n');
 
 const FILES = {
-    'zyoon-stats.json': STATS_JSON,
-    'zyoon-live.json': LIVE_JSON,
-    'zyoon-progress.txt': PROGRESS_TEXT
+    'zyon-stats.json': STATS_JSON,
+    'zyon-live.json': LIVE_JSON,
+    'zyon-progress.txt': PROGRESS_TEXT
 };
 
 function mockFileFor(filePath) {
@@ -448,42 +465,71 @@ function clickAll(selector) {
 }
 
 function drive() {
-    // every tab + rail shortcut
+    // every tab and every rail shortcut must be clickable
     clickAll('#tabs .tab');
     clickAll('.rail-item[data-view]');
-
-    const analyze = document.getElementById('btnAnalyze');
-    if (!analyze) {
-        failures.push('btnAnalyze missing');
-        return report();
-    }
-    clickAll('#btnAnalyze');
+    clickAll('[data-goto]');
 
     setTimeout(function () {
-        const pct = document.getElementById('anPct');
-        if (pct && pct.innerText === '0%') { failures.push('analysis percent never moved'); }
-
-        const checks = document.querySelectorAll('#anChecks .chk');
-        if (checks.length !== 6) { failures.push('expected 6 checklist rows, found ' + checks.length); }
-
-        const doneRows = document.querySelectorAll('#anChecks .chk.done');
-        if (doneRows.length < 6) { failures.push('only ' + doneRows.length + '/6 checklist rows finished'); }
-
-        const cards = document.querySelectorAll('#anFound .found-card.on');
-        if (cards.length < 6) { failures.push('only ' + cards.length + '/6 hardware cards filled'); }
-
-        const results = document.getElementById('smartResults');
-        if (results && (' ' + results.className + ' ').indexOf(' hidden ') >= 0) {
-            failures.push('results stage never appeared');
+        /* ---------------- My PC dashboard ---------------- */
+        const score = document.getElementById('healthValue');
+        if (!score || !/%$/.test(score.innerText)) {
+            failures.push('health score was not rendered');
         }
-        const found = document.querySelectorAll('#resList .res-item');
-        if (!found.length) { failures.push('no optimization suggestions were built'); }
+        const rows = document.querySelectorAll('#healthRows .hrow');
+        if (rows.length !== 6) {
+            failures.push('expected 6 health rows, found ' + rows.length);
+        }
+        const fix = document.querySelectorAll('#healthRows .hrow .fix');
+        if (!fix.length) { failures.push('health rows have no fix column'); }
 
-        // reveal the first hardware value for a human-ish sanity check
-        const firstCard = document.querySelector('#anFound .found-card b');
-        if (firstCard) { console.log('  sample hardware    : ' + firstCard.innerText); }
+        const items = document.querySelectorAll('#cleanGrid .clean-item');
+        if (items.length !== 9) {
+            failures.push('expected 9 cleaner items, found ' + items.length);
+        }
+        const total = document.getElementById('cleanTotal');
+        if (total && !/(B|KB|MB|GB)$/.test(total.innerText)) {
+            failures.push('cleaner total was not rendered');
+        }
+        clickAll('#cleanGrid .clean-item');
+
+        const startup = document.querySelectorAll('#startupList .row-item');
+        if (!startup.length) { failures.push('startup list stayed empty'); }
+
+        /* ---------------- analysis ---------------- */
+        clickAll('#btnOptimizeNow');
 
         setTimeout(function () {
+            const pct = document.getElementById('anPct');
+            if (pct && pct.innerText === '0%') { failures.push('analysis percent never moved'); }
+
+            const checks = document.querySelectorAll('#anChecks .chk');
+            if (checks.length !== 6) {
+                failures.push('expected 6 checklist rows, found ' + checks.length);
+            }
+            const doneRows = document.querySelectorAll('#anChecks .chk.done');
+            if (doneRows.length < 6) {
+                failures.push('only ' + doneRows.length + '/6 checklist rows finished');
+            }
+            const nodes = document.querySelectorAll('#anNodes .an-node');
+            if (nodes.length !== 6) {
+                failures.push('expected 6 orbit nodes, found ' + nodes.length);
+            }
+            const cards = document.querySelectorAll('#anFound .found-card.on');
+            if (cards.length < 6) {
+                failures.push('only ' + cards.length + '/6 hardware cards filled');
+            }
+            const results = document.getElementById('smartResults');
+            if (results && (' ' + results.className + ' ').indexOf(' hidden ') >= 0) {
+                failures.push('results stage never appeared');
+            }
+            const found = document.querySelectorAll('#resList .res-item');
+            if (!found.length) { failures.push('no optimization suggestions were built'); }
+
+            const firstCard = document.querySelector('#anFound .found-card b');
+            if (firstCard) { console.log('  sample hardware    : ' + firstCard.innerText); }
+
+            /* ---------------- optimize + history ---------------- */
             clickAll('#resList .res-item');
             clickAll('#btnOptimize');
 
@@ -497,16 +543,61 @@ function drive() {
                 clickAll('#modalOk');
                 clickAll('#powerSeg .seg');
                 clickAll('[data-action]');
+                clickAll('#btnCleanAll');
+
+                /* ---------------- privacy switches ---------------- */
                 clickAll('#swTelemetry');
                 clickAll('#modalCancel');
                 clickAll('#swHibernate');
                 clickAll('#modalOk');
-                clickAll('.rail-item[data-view]');
-                clickAll('#btnReanalyze');
-                setTimeout(report, 900);
-            }, 2600);
-        }, 500);
-    }, 6200);
+                clickAll('#swAdId');
+                clickAll('#modalCancel');
+                clickAll('#swVisualFx');
+                clickAll('#modalOk');
+
+                /* ---------------- benchmark ---------------- */
+                setTimeout(function () { clickAll('#btnBench'); }, 1400);
+
+                setTimeout(function () {
+                    const benchScore = document.getElementById('benchScore');
+                    if (!benchScore || benchScore.innerText === '--') {
+                        failures.push('benchmark score was not filled in');
+                    }
+                    const cells = document.querySelectorAll('#benchGrid .bench-cell');
+                    if (cells.length !== 5) {
+                        failures.push('expected 5 benchmark cells, found ' + cells.length);
+                    }
+
+                    /* ---------------- ask box + chrome ---------------- */
+                    const input = document.getElementById('askInput');
+                    const askBox = document.getElementById('askBox');
+                    if (input && askBox) {
+                        input.value = 'clean';
+                        input.fire('focus');
+                        const rows = document.querySelectorAll('#askResults .ask-row[data-ask]');
+                        if (!rows.length) { failures.push('ask box found nothing for "clean"'); }
+                        if (rows.length) { rows[0].fire('click'); }
+                        input.value = '';
+                        input.fire('blur');
+                        input.fire('keyup');
+                    } else {
+                        failures.push('ask box controls missing');
+                    }
+
+                    clickAll('#btnAsk');
+                    clickAll('#btnClearHistory');
+                    clickAll('#btnAbout');
+                    clickAll('#railAvatar');
+                    clickAll('#btnCreator');
+                    clickAll('#btnTray');
+                    clickAll('.rail-item[data-view]');
+                    clickAll('#btnReanalyze');
+
+                    setTimeout(report, 900);
+                }, 4200);
+            }, 3000);
+        }, 6200);
+    }, 700);
 }
 
 function report() {

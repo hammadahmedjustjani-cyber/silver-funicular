@@ -15,10 +15,10 @@
     minimizebutton="yes"
     scroll="no"
     selection="no"
-    showintaskbar="yes"
+    showintaskbar="no"
     singleinstance="yes"
     sysmenu="yes"
-    version="2.0.0.0"
+    version="3.0.0.0"
     windowstate="maximize" />
 <link rel="stylesheet" type="text/css" href="ui/theme.css">
 </head>
@@ -28,21 +28,27 @@
 
     <!-- ================================================== icon rail -->
     <aside class="rail">
+        <div class="rail-logo" title="Zyon">
+            <span class="ico" data-icon="bolt"></span>
+        </div>
         <div class="rail-group">
-            <button class="rail-item active" data-view="smart" title="Smart">
+            <button class="rail-item active" data-view="mypc" title="My PC">
+                <span class="ico" data-icon="home"></span>
+            </button>
+            <button class="rail-item" data-view="optimize" title="Optimize">
                 <span class="ico" data-icon="spark"></span>
             </button>
-            <button class="rail-item" data-view="performance" title="Performance">
-                <span class="ico" data-icon="gauge"></span>
+            <button class="rail-item" data-view="cleaner" title="Cleaner">
+                <span class="ico" data-icon="broom"></span>
             </button>
-            <button class="rail-item" data-view="network" title="Network">
-                <span class="ico" data-icon="wifi"></span>
+            <button class="rail-item" data-view="speed" title="Speed">
+                <span class="ico" data-icon="rocket"></span>
             </button>
             <button class="rail-item" data-view="privacy" title="Privacy">
                 <span class="ico" data-icon="shield"></span>
             </button>
-            <button class="rail-item" data-view="optional" title="Optional">
-                <span class="ico" data-icon="sliders"></span>
+            <button class="rail-item" data-view="benchmark" title="Benchmark">
+                <span class="ico" data-icon="chart"></span>
             </button>
             <button class="rail-item" data-view="changed" title="What changed">
                 <span class="ico" data-icon="history"></span>
@@ -50,12 +56,12 @@
         </div>
         <div class="rail-group rail-bottom">
             <button class="rail-item" id="railAvatar" title="About">
-                <span class="avatar">Z</span>
+                <span class="avatar">H</span>
             </button>
             <button class="rail-item" id="railCrown" title="Free for everyone">
                 <span class="ico" data-icon="crown"></span>
             </button>
-            <button class="rail-item" id="railSettings" title="Folder">
+            <button class="rail-item" id="railSettings" title="App folder">
                 <span class="ico" data-icon="gear"></span>
             </button>
         </div>
@@ -71,31 +77,36 @@
                 <span class="pill-admin" id="adminPill" data-i18n="pill.admin">Administrator</span>
             </div>
             <div class="spacer"></div>
-            <div class="ask" id="askBox">
-                <span class="ico ask-ico" data-icon="spark"></span>
-                <input type="text" id="askInput" autocomplete="off" spellcheck="false"
-                       placeholder="Ask Zyon..." data-i18n-ph="ask.placeholder">
-                <span class="kbd">Ctrl K</span>
-                <div class="ask-results hidden" id="askResults"></div>
-            </div>
+            <button class="icon-btn" id="btnLang" title="English / Roman Urdu">
+                <span class="ico" data-icon="globe"></span>
+            </button>
+            <button class="icon-btn" id="btnTray" title="Hide to tray">
+                <span class="ico" data-icon="minimize"></span>
+            </button>
+            <button class="icon-btn" id="btnAbout" title="About Zyon">
+                <span class="ico" data-icon="info"></span>
+            </button>
         </header>
 
         <!-- ================================================== tabs -->
         <nav class="tabs" id="tabs">
-            <button class="tab active" data-view="smart">
-                <span class="ico" data-icon="spark"></span><span data-i18n="tab.smart">Smart</span>
+            <button class="tab active" data-view="mypc">
+                <span class="ico" data-icon="home"></span><span data-i18n="tab.mypc">My PC</span>
             </button>
-            <button class="tab" data-view="performance">
-                <span class="ico" data-icon="gauge"></span><span data-i18n="tab.performance">Performance</span>
+            <button class="tab" data-view="optimize">
+                <span class="ico" data-icon="spark"></span><span data-i18n="tab.optimize">Optimize</span>
             </button>
-            <button class="tab" data-view="network">
-                <span class="ico" data-icon="wifi"></span><span data-i18n="tab.network">Network</span>
+            <button class="tab" data-view="cleaner">
+                <span class="ico" data-icon="broom"></span><span data-i18n="tab.cleaner">Cleaner</span>
+            </button>
+            <button class="tab" data-view="speed">
+                <span class="ico" data-icon="rocket"></span><span data-i18n="tab.speed">Speed</span>
             </button>
             <button class="tab" data-view="privacy">
                 <span class="ico" data-icon="shield"></span><span data-i18n="tab.privacy">Privacy</span>
             </button>
-            <button class="tab" data-view="optional">
-                <span class="ico" data-icon="sliders"></span><span data-i18n="tab.optional">Optional</span>
+            <button class="tab" data-view="benchmark">
+                <span class="ico" data-icon="chart"></span><span data-i18n="tab.benchmark">Benchmark</span>
             </button>
             <button class="tab" data-view="changed">
                 <span class="ico" data-icon="history"></span><span data-i18n="tab.changed">What changed</span>
@@ -105,10 +116,103 @@
         <!-- ================================================== views -->
         <div class="content" id="content">
 
-            <!-- ------------------------------------------------ smart -->
-            <section class="view active" id="view-smart">
+            <!-- ------------------------------------------------ MY PC -->
+            <section class="view active" id="view-mypc">
 
-                <!-- stage 1: landing -->
+                <div class="ask" id="askBox">
+                    <span class="ico ask-ico" data-icon="spark"></span>
+                    <input type="text" id="askInput" autocomplete="off" spellcheck="false"
+                           placeholder="Ask Zyon: why does my FPS drop mid-game?" data-i18n-ph="ask.placeholder">
+                    <span class="badge-free" data-i18n="ask.free">FREE</span>
+                    <span class="kbd">Ctrl K</span>
+                    <button class="btn-white small ask-go" id="btnAsk">
+                        <span data-i18n="ask.go">Ask</span><span class="ico" data-icon="arrow"></span>
+                    </button>
+                    <div class="ask-results hidden" id="askResults"></div>
+                </div>
+
+                <div class="sec-head">
+                    <h3 data-i18n="mypc.health">PC health</h3>
+                    <a class="link" data-goto="optimize" data-i18n="mypc.goOptimize">Go to Optimize &rsaquo;</a>
+                </div>
+
+                <div class="health-card">
+                    <div class="gauge-wrap">
+                        <canvas id="gauge" width="210" height="210"></canvas>
+                        <div class="gauge-center">
+                            <div class="gauge-value" id="healthValue">--%</div>
+                            <div class="gauge-label" id="healthLabel" data-i18n="mypc.healthLabel">Health</div>
+                        </div>
+                    </div>
+
+                    <div class="health-mid">
+                        <h4 data-i18n="mypc.smartOpt">Smart Optimization</h4>
+                        <p class="muted" data-i18n="mypc.smartOptSub">One button and Zyon analyses, improves and applies everything safely - and you can undo it all.</p>
+                        <div class="score-track"><i id="scoreTrack"></i></div>
+                        <div class="score-labels">
+                            <span data-i18n="mypc.bad">Bad</span>
+                            <span data-i18n="mypc.good">Good</span>
+                            <span data-i18n="mypc.great">Great</span>
+                            <span data-i18n="mypc.excellent">Excellent</span>
+                        </div>
+                        <div class="health-meta" id="healthPoints"></div>
+                        <button class="btn-white" id="btnOptimizeNow">
+                            <span data-i18n="mypc.optimizeNow">Optimize now</span>
+                            <span class="ico" data-icon="arrow"></span>
+                        </button>
+                        <div class="status-line" id="mypcStatus"></div>
+                    </div>
+
+                    <div class="health-list">
+                        <div class="list-head">
+                            <span data-i18n="mypc.whatAffects">What affects your health score</span>
+                            <small id="healthMeta">--</small>
+                        </div>
+                        <div id="healthRows"></div>
+                    </div>
+                </div>
+
+                <div class="sec-head">
+                    <h3 data-i18n="mypc.foryou">For you</h3>
+                </div>
+
+                <div class="two-col">
+                    <div class="card free-card">
+                        <div class="card-label" data-i18n="mypc.freeLabel">FREE FOREVER</div>
+                        <h4 data-i18n="mypc.freeTitle">Everything is included</h4>
+                        <p class="muted" data-i18n="mypc.freeText">No trial, no premium, no ads, no account. Built by Hammad and free for everyone.</p>
+                        <button class="btn-ghost small" id="btnCreator">
+                            <span class="ico" data-icon="crown"></span>
+                            <span data-i18n="mypc.creator">Creator: Hammad</span>
+                        </button>
+                    </div>
+
+                    <div class="card live-card">
+                        <div class="list-head">
+                            <span data-i18n="mypc.liveTitle">Right now on your PC</span>
+                            <a class="link" data-goto="speed" data-i18n="mypc.goMonitor">Go to Monitor &rsaquo;</a>
+                        </div>
+                        <div class="live-note"><span class="dot live"></span><small data-i18n="mypc.liveNote">Live - updates every 2 seconds</small></div>
+                        <div class="meter">
+                            <div class="meter-head"><span data-i18n="stat.cpu">Processor</span><b id="valCpu">--%</b></div>
+                            <div class="bar"><i id="barCpu"></i></div>
+                        </div>
+                        <div class="meter">
+                            <div class="meter-head"><span data-i18n="stat.ram">Memory</span><b id="valRam">--%</b></div>
+                            <div class="bar"><i id="barRam"></i></div>
+                        </div>
+                        <div class="meter">
+                            <div class="meter-head"><span data-i18n="stat.disk">System drive</span><b id="valDisk">--%</b></div>
+                            <div class="bar"><i id="barDisk"></i></div>
+                        </div>
+                        <canvas id="spark" class="spark" width="420" height="48"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ------------------------------------------------ OPTIMIZE (analyze) -->
+            <section class="view" id="view-optimize">
+
                 <div class="stage" id="smartLanding">
                     <div class="pill pill-feature">
                         <span class="ico" data-icon="spark"></span>
@@ -141,7 +245,6 @@
                     </div>
                 </div>
 
-                <!-- stage 2: analyzing -->
                 <div class="stage hidden" id="smartAnalyzing">
                     <div class="pill">
                         <span class="dot live"></span>
@@ -175,13 +278,12 @@
                     </div>
                 </div>
 
-                <!-- stage 3: results -->
                 <div class="stage hidden" id="smartResults">
                     <div class="pill">
                         <span class="dot ok"></span>
                         <span data-i18n="res.pill">ANALYSIS COMPLETE</span>
                     </div>
-                    <h2 id="resTitle">We found 5 things to improve</h2>
+                    <h2 id="resTitle">We found things to improve</h2>
                     <p class="lead" id="resLead">Tick what you want, then press Optimize now.</p>
 
                     <div class="res-list" id="resList"></div>
@@ -194,9 +296,7 @@
                         <button class="btn-ghost" id="btnReanalyze" data-i18n="res.again">Analyze again</button>
                     </div>
 
-                    <div class="progress-line hidden" id="optProgressWrap">
-                        <i id="optProgress"></i>
-                    </div>
+                    <div class="progress-line hidden" id="optProgressWrap"><i id="optProgress"></i></div>
                     <div class="status-line" id="optStatus"></div>
 
                     <div class="reassure">
@@ -204,122 +304,107 @@
                         <span><i class="ico" data-icon="undo"></i><span data-i18n="smart.r2">Everything can be undone</span></span>
                     </div>
                 </div>
-
             </section>
 
-            <!-- ------------------------------------------------ performance -->
-            <section class="view" id="view-performance">
+            <!-- ------------------------------------------------ CLEANER -->
+            <section class="view" id="view-cleaner">
                 <div class="view-head">
-                    <h2 data-i18n="perf.title">Performance</h2>
-                    <p class="lead" data-i18n="perf.lead">Live load, memory, power plan and what starts with Windows.</p>
+                    <h2 data-i18n="clean.title">Cleaner</h2>
+                    <p class="lead" data-i18n="clean.lead">Everything Windows rebuilds by itself - nothing personal is touched.</p>
+                </div>
+
+                <div class="clean-top">
+                    <div>
+                        <div class="card-label" data-i18n="clean.total">TOTAL JUNK FOUND</div>
+                        <div class="clean-total" id="cleanTotal">--</div>
+                    </div>
+                    <button class="btn-white" id="btnCleanAll">
+                        <span class="ico" data-icon="broom"></span>
+                        <span data-i18n="clean.cleanNow">Clean now</span>
+                    </button>
+                </div>
+
+                <div class="clean-grid" id="cleanGrid"></div>
+
+                <div class="progress-line"><i id="cleanBar"></i></div>
+                <div class="status-line" id="cleanStatus"></div>
+            </section>
+
+            <!-- ------------------------------------------------ SPEED -->
+            <section class="view" id="view-speed">
+                <div class="view-head">
+                    <h2 data-i18n="speed.title">Speed</h2>
+                    <p class="lead" data-i18n="speed.lead">Memory, power, startup and the visual effects Windows wastes time on.</p>
                 </div>
 
                 <div class="cols">
                     <div class="card grow">
-                        <div class="col-title" data-i18n="perf.live">LIVE LOAD</div>
-
+                        <div class="col-title" data-i18n="speed.live">LIVE LOAD</div>
                         <div class="meter">
-                            <div class="meter-head">
-                                <span data-i18n="stat.cpu">Processor</span>
-                                <b id="valCpu">--%</b>
-                            </div>
-                            <div class="bar"><i id="barCpu"></i></div>
+                            <div class="meter-head"><span data-i18n="stat.cpu">Processor</span><b id="valCpu2">--%</b></div>
+                            <div class="bar"><i id="barCpu2"></i></div>
                         </div>
                         <div class="meter">
-                            <div class="meter-head">
-                                <span data-i18n="stat.ram">Memory</span>
-                                <b id="valRam">--%</b>
-                            </div>
-                            <div class="bar"><i id="barRam"></i></div>
+                            <div class="meter-head"><span data-i18n="stat.ram">Memory</span><b id="valRam2">--%</b></div>
+                            <div class="bar"><i id="barRam2"></i></div>
                         </div>
                         <div class="meter">
-                            <div class="meter-head">
-                                <span data-i18n="stat.disk">System drive</span>
-                                <b id="valDisk">--%</b>
-                            </div>
-                            <div class="bar"><i id="barDisk"></i></div>
+                            <div class="meter-head"><span data-i18n="stat.disk">System drive</span><b id="valDisk2">--%</b></div>
+                            <div class="bar"><i id="barDisk2"></i></div>
                         </div>
-                        <canvas id="spark" class="spark" width="420" height="52"></canvas>
+                        <canvas id="spark2" class="spark" width="420" height="56"></canvas>
                         <div class="status-line" id="liveNote"></div>
                     </div>
 
-                    <div class="card" style="width:320px;">
-                        <div class="col-title" data-i18n="perf.quick">QUICK ACTIONS</div>
+                    <div class="card" style="width:330px;">
+                        <div class="col-title" data-i18n="speed.quick">QUICK ACTIONS</div>
 
                         <div class="stat-row">
                             <span class="ico" data-icon="ram"></span>
                             <div class="stat-txt">
                                 <b id="ramFree">--</b>
-                                <small data-i18n="perf.freeRam">free memory right now</small>
+                                <small data-i18n="speed.freeRam">free memory right now</small>
                             </div>
-                            <button class="btn-white small" data-action="ramtrim" data-arg="" data-log="perfLog">
-                                <span data-i18n="perf.trim">Trim</span>
+                            <button class="btn-white small" data-action="ramtrim" data-arg="" data-log="speedLog">
+                                <span data-i18n="speed.trim">Trim</span>
                             </button>
                         </div>
 
                         <div class="stat-row">
-                            <span class="ico" data-icon="rocket"></span>
+                            <span class="ico" data-icon="spark"></span>
                             <div class="stat-txt">
                                 <b id="startupCount">--</b>
-                                <small data-i18n="perf.startup">programs start with Windows</small>
+                                <small data-i18n="speed.startup">programs start with Windows</small>
                             </div>
                             <button class="btn-ghost small" id="btnStartupTask">
-                                <span data-i18n="perf.manage">Manage</span>
+                                <span data-i18n="speed.manage">Manage</span>
                             </button>
                         </div>
 
-                        <div class="col-title mt18" data-i18n="perf.power">POWER PLAN</div>
+                        <div class="col-title mt18" data-i18n="speed.power">POWER PLAN</div>
                         <div class="segmented" id="powerSeg">
-                            <button class="seg" data-plan="balanced" data-i18n="perf.balanced">Balanced</button>
-                            <button class="seg" data-plan="high" data-i18n="perf.high">High</button>
+                            <button class="seg" data-plan="balanced" data-i18n="speed.balanced">Balanced</button>
+                            <button class="seg" data-plan="high" data-i18n="speed.high">High</button>
                         </div>
-                        <div class="status-line" id="perfStatus"></div>
-                        <div class="log-box" id="perfLog" data-empty-key="log.empty"></div>
+                        <div class="status-line" id="speedStatus"></div>
+                        <div class="log-box" id="speedLog"></div>
                     </div>
+                </div>
+
+                <div class="card wide-card">
+                    <div class="col-title" data-i18n="speed.startupTitle">STARTUP APPS</div>
+                    <div id="startupList"></div>
                 </div>
             </section>
 
-            <!-- ------------------------------------------------ network -->
-            <section class="view" id="view-network">
-                <div class="view-head">
-                    <h2 data-i18n="net.title">Network</h2>
-                    <p class="lead" data-i18n="net.lead">Adapter details, DNS cache and a quick latency test.</p>
-                </div>
-
-                <div class="cols">
-                    <div class="card grow">
-                        <div class="col-title" data-i18n="net.adapter">ADAPTER</div>
-                        <div class="kv"><span class="k" data-i18n="net.name">Interface</span><span class="v" id="netName">--</span></div>
-                        <div class="kv"><span class="k" data-i18n="net.ip">IPv4</span><span class="v" id="netIpv4">--</span></div>
-                        <div class="kv"><span class="k" data-i18n="net.gw">Gateway</span><span class="v" id="netGateway">--</span></div>
-                        <div class="kv"><span class="k" data-i18n="net.dns">DNS servers</span><span class="v" id="netDns">--</span></div>
-                        <div class="kv"><span class="k" data-i18n="net.link">Link speed</span><span class="v" id="netLink">--</span></div>
-                    </div>
-
-                    <div class="card" style="width:340px;">
-                        <div class="col-title" data-i18n="net.tools">TOOLS</div>
-                        <button class="btn-white small wide" data-action="dnsflush" data-arg="" data-log="netLog">
-                            <span class="ico" data-icon="refresh"></span>
-                            <span data-i18n="net.flush">Flush DNS cache</span>
-                        </button>
-                        <button class="btn-ghost small wide mt10" data-action="ping" data-arg="" data-log="netLog">
-                            <span class="ico" data-icon="wifi"></span>
-                            <span data-i18n="net.ping">Test latency</span>
-                        </button>
-                        <div class="status-line" id="netStatus"></div>
-                        <div class="log-box" id="netLog" data-empty-key="log.empty"></div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ------------------------------------------------ privacy -->
+            <!-- ------------------------------------------------ PRIVACY -->
             <section class="view" id="view-privacy">
                 <div class="view-head">
                     <h2 data-i18n="priv.title">Privacy</h2>
                     <p class="lead" data-i18n="priv.lead">Turn off what Windows reports back. Every switch is reversible.</p>
                 </div>
 
-                <div class="card">
+                <div class="card wide-card">
                     <div class="row-item">
                         <span class="ico" data-icon="shield"></span>
                         <div class="row-txt">
@@ -338,24 +423,11 @@
                         <span class="switch" id="swAdId"><i></i></span>
                     </div>
 
-                    <div class="note mt14" data-i18n="priv.note">These are the only two privacy changes Zyon makes - nothing else in Windows is touched, and both can be switched back off here.</div>
-                    <div class="status-line" id="privStatus"></div>
-                </div>
-            </section>
-
-            <!-- ------------------------------------------------ optional -->
-            <section class="view" id="view-optional">
-                <div class="view-head">
-                    <h2 data-i18n="opt.title">Optional</h2>
-                    <p class="lead" data-i18n="opt.lead">Extra space and speed - use them only if you want to.</p>
-                </div>
-
-                <div class="card">
                     <div class="row-item">
                         <span class="ico" data-icon="moon"></span>
                         <div class="row-txt">
-                            <b data-i18n="opt.hibernate">Hibernation file</b>
-                            <small data-i18n="opt.hibernateSub">Removes hiberfil.sys and frees several GB. Sleep still works.</small>
+                            <b data-i18n="priv.hibernate">Hibernation file</b>
+                            <small data-i18n="priv.hibernateSub">Removes hiberfil.sys and frees several GB. Sleep still works.</small>
                         </div>
                         <span class="switch" id="swHibernate"><i></i></span>
                     </div>
@@ -363,47 +435,52 @@
                     <div class="row-item">
                         <span class="ico" data-icon="zap"></span>
                         <div class="row-txt">
-                            <b data-i18n="opt.visual">Visual effects for speed</b>
-                            <small data-i18n="opt.visualSub">Turns off heavy animations and shadows in Windows.</small>
+                            <b data-i18n="priv.visual">Visual effects for speed</b>
+                            <small data-i18n="priv.visualSub">Turns off heavy animations and shadows inside Windows.</small>
                         </div>
                         <span class="switch" id="swVisualFx"><i></i></span>
                     </div>
 
-                    <div class="row-item">
-                        <span class="ico" data-icon="download"></span>
-                        <div class="row-txt">
-                            <b data-i18n="opt.delivery">Delivery optimization cache</b>
-                            <small data-i18n="opt.deliverySub">Update chunks Windows keeps to share between PCs.</small>
-                        </div>
-                        <button class="btn-ghost small" data-action="clean" data-arg="delivery" data-log="optLog">
-                            <span data-i18n="common.clean">Clean</span>
-                        </button>
-                    </div>
-
-                    <div class="row-item">
-                        <span class="ico" data-icon="zap"></span>
-                        <div class="row-txt">
-                            <b data-i18n="opt.prefetch">Prefetch data</b>
-                            <small data-i18n="opt.prefetchSub">App launch hints. Windows rebuilds them automatically.</small>
-                        </div>
-                        <button class="btn-ghost small" data-action="clean" data-arg="prefetch" data-log="optLog">
-                            <span data-i18n="common.clean">Clean</span>
-                        </button>
-                    </div>
-
-                    <div class="status-line" id="optStatus"></div>
-                    <div class="log-box" id="optLog" data-empty-key="log.empty"></div>
+                    <div class="note mt14" data-i18n="priv.note">These are the only Windows settings Zyon touches - and every one of them can be switched back off here or from "What changed".</div>
+                    <div class="status-line" id="privStatus"></div>
                 </div>
             </section>
 
-            <!-- ------------------------------------------------ changed -->
+            <!-- ------------------------------------------------ BENCHMARK -->
+            <section class="view" id="view-benchmark">
+                <div class="view-head">
+                    <h2 data-i18n="bench.title">Benchmark</h2>
+                    <p class="lead" data-i18n="bench.lead">A real test of your CPU, memory and disk - takes a few seconds. Run it again after optimizing to compare.</p>
+                </div>
+
+                <div class="card wide-card bench-card">
+                    <div class="bench-top">
+                        <div>
+                            <div class="card-label" data-i18n="bench.score">SCORE</div>
+                            <div class="bench-score" id="benchScore">--</div>
+                            <div class="bench-note" id="benchNote" data-i18n="bench.note">Not measured yet</div>
+                        </div>
+                        <button class="btn-white" id="btnBench">
+                            <span class="ico" data-icon="chart"></span>
+                            <span data-i18n="bench.start">Start benchmark</span>
+                        </button>
+                    </div>
+
+                    <canvas id="benchWave" class="bench-wave" width="900" height="150"></canvas>
+
+                    <div class="bench-grid" id="benchGrid"></div>
+                    <div class="status-line" id="benchStatus"></div>
+                </div>
+            </section>
+
+            <!-- ------------------------------------------------ WHAT CHANGED -->
             <section class="view" id="view-changed">
                 <div class="view-head">
                     <h2 data-i18n="chg.title">What changed</h2>
                     <p class="lead" data-i18n="chg.lead">Every change Zyon makes is listed here - and can be undone.</p>
                 </div>
 
-                <div class="card">
+                <div class="card wide-card">
                     <div id="historyList"></div>
                     <div class="res-actions mt14">
                         <button class="btn-ghost small" id="btnClearHistory" data-i18n="chg.clear">Clear list</button>

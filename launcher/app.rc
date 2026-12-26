@@ -12,8 +12,8 @@ END
 1 24 "app.manifest"
 
 1 VERSIONINFO
-FILEVERSION     2,0,0,0
-PRODUCTVERSION  2,0,0,0
+FILEVERSION     3,0,0,0
+PRODUCTVERSION  3,0,0,0
 FILEFLAGSMASK   0x3fL
 FILEFLAGS       0x0L
 FILEOS          VOS_NT_WINDOWS32
@@ -24,15 +24,15 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName",      "ZYOON"
-            VALUE "FileDescription",  "ZYOON Free Optimizer"
-            VALUE "FileVersion",      "2.0.0.0"
-            VALUE "InternalName",     "ZyoonFreeOptimizer"
-            VALUE "LegalCopyright",   "Free for everyone - MIT License"
-            VALUE "OriginalFilename", "ZyoonFreeOptimizer.exe"
-            VALUE "ProductName",      "ZYOON Free Optimizer"
-            VALUE "ProductVersion",   "2.0.0.0"
-            VALUE "Comments",         "Free, open-source Windows optimizer - Smart / Performance / Network / Privacy"
+            VALUE "CompanyName",      "Hammad"
+            VALUE "FileDescription",  "Zyon Optimizer 3 - setup and tray launcher"
+            VALUE "FileVersion",      "3.0.0.0"
+            VALUE "InternalName",     "ZyonOptimizer"
+            VALUE "LegalCopyright",   "Free for everyone - MIT License. Created by Hammad."
+            VALUE "OriginalFilename", "ZyonSetup.exe"
+            VALUE "ProductName",      "Zyon Optimizer"
+            VALUE "ProductVersion",   "3.0.0.0"
+            VALUE "Comments",         "Free Windows optimizer for everyone. UI matches the original Zyon Optimizer. Runs in the notification area, asks for administrator permission once."
         END
     END
     BLOCK "VarFileInfo"
