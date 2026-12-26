@@ -62,7 +62,10 @@ Chhe screens: **Home** (health gauge + live meters), **Cleanup**,
 
 ### Kya kya karta hai?
 - **Home** — health score gauge (64 ticks, number count-up, breathing head
-  glow), 6 health rows, *Optimize now*, live CPU / RAM / disk meters +
+  glow) + **wheel animation**: ring par ek halki roshni (runner) musalsal ghoomti
+  rehti hai, aur jab scan / clean / boost chalta hai to poora ring **spinning
+  wheel** ban jata hai (comet + tail, % sath), kaam khatam hone par wheel ruk
+  kar asli value par set ho jata hai. 6 health rows, *Optimize now*, live CPU / RAM / disk meters +
   sparkline, CPU / RAM / GPU cards, 7-day history, aur *Creator: Hammad* card.
 - **Cleanup** — 9 tiles do groups mein: **System** (Cache, Temporary Files,
   Logs, Recycle Bin, Old Windows) aur **Games and apps** (Browser cache,
@@ -165,7 +168,10 @@ The BAT launcher elevates itself and opens the same interface; it has no tray
 icon (that is the installed build).
 
 ### Features
-- **Home** — 64-tick health gauge with count-up number, six health rows,
+- **Home** — 64-tick health gauge with count-up number, plus the **wheel
+  animation** (a soft runner light circles the ring all the time; while a scan /
+  clean / boost runs the whole ring becomes a spinning comet wheel with a live
+  %, then settles on the real value), six health rows,
   *Optimize now*, live CPU / RAM / disk meters + sparkline, hardware cards,
   7-day history and the *Creator: Hammad* card.
 - **Cleanup** — nine cards in two groups (System: cache, temp, logs, recycle

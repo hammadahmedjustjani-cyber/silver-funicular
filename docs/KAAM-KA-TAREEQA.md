@@ -78,6 +78,11 @@ Install ke baad:
 * Bara **health gauge** — 64 fine ticks, jitna score utne ticks chamakte hain,
   number **0 se target tak count** hota hai, gauge ke sire par **breathing
   glow** (video wali animation).
+* **Wheel animation** — ring ke gird ek halki roshni (runner) musalsal ghoomti
+  hai; jab scan / clean / boost chalta hai to poora ring **comet wheel** ban
+  jata hai (tail + tez ghoomta hua head, centre mein live %), kaam khatam hone
+  par wheel asli value par settle ho jata hai. Booster ka gauge bhi boost ke
+  doran wohi wheel dikhata hai.
 * Neeche **What affects your health score**: 6 rows, har row par asli value aur
   **Fix** link.
 * **Optimize now** — confirmation ke baad cleanup + RAM + DNS + fixes ek sath

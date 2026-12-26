@@ -744,6 +744,7 @@
 
         if (o.bar) { setBar(o.bar, 0); }
         if (o.status) { setText($(o.status), ''); }
+        if (o.wheel) { dialWheel(o.wheel, true, 0); }
 
         function handleLine(line) {
             if (!line) { return; }
@@ -757,7 +758,10 @@
                 if (o.log && parts[3]) { appendLog(o.log, parts[1] + ': ' + parts[3]); }
             } else if (kind === 'PCT') {
                 var pct = parseInt(parts[1], 10);
-                if (!isNaN(pct) && pct >= 0 && o.bar) { setBar(o.bar, pct); }
+                if (!isNaN(pct) && pct >= 0) {
+                    if (o.bar) { setBar(o.bar, pct); }
+                    if (o.wheel) { dialWheel(o.wheel, true, pct); }
+                }
             } else if (kind === 'TOTAL') {
                 total = Number(parts[1]) || 0;
             } else if (kind === 'DONE') {
@@ -772,6 +776,13 @@
             run.active = false;
             state.busy = false;
             if (o.bar) { setBar(o.bar, ok ? 100 : 0); }
+            if (o.wheel) {
+                var wd = dials[o.wheel];
+                if (wd) {
+                    wd.busyPct = 100;
+                    window.setTimeout(function () { dialWheel(o.wheel, false); }, ok ? 500 : 0);
+                }
+            }
             if (!ok) {
                 logError('action ' + action + ' failed: ' + (message || 'unknown'));
                 if (o.status) { setText($(o.status), t('msg.error')); }
@@ -905,7 +916,11 @@
             value: 0,
             target: 0,
             phase: 0,
-            color: '255,255,255'
+            color: '255,255,255',
+            busy: false,
+            busyPct: 0,
+            spin: 0,
+            runner: 0
         };
         dials[id] = d;
         return d;
@@ -919,52 +934,96 @@
         var cy = H / 2;
         var outer = Math.min(W, H) / 2 - 18;
         var ticks = 64;
-        var pct = Math.max(0, Math.min(100, d.value));
-        var active = Math.round((pct / 100) * ticks);
+        var span = Math.PI * 2;
+        var i, angle, len, alpha, r1, r2, isOn, fromHead;
 
         ctx.clearRect(0, 0, W, H);
 
-        /* ticks: dim short ones for the rest, bright longer ones for the value */
-        for (var i = 0; i < ticks; i++) {
-            var angle = (-Math.PI / 2) + (i / ticks) * Math.PI * 2;
-            var isOn = i < active;
-            var fromHead = active - i;
-            var len = isOn ? 10 : 5;
-            var alpha = isOn ? 0.90 : 0.17;
-            if (isOn && fromHead <= 3) { alpha = 1.0; }
-            var r1 = outer - len;
-            var r2 = outer;
+        function tick(index, length, width, opacity) {
+            var a = (-Math.PI / 2) + ((index % ticks) / ticks) * span;
             ctx.beginPath();
-            ctx.moveTo(cx + Math.cos(angle) * r1, cy + Math.sin(angle) * r1);
-            ctx.lineTo(cx + Math.cos(angle) * r2, cy + Math.sin(angle) * r2);
-            ctx.lineWidth = (isOn && fromHead <= 3) ? 2.1 : 1.6;
+            ctx.moveTo(cx + Math.cos(a) * (outer - length), cy + Math.sin(a) * (outer - length));
+            ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
+            ctx.lineWidth = width;
             ctx.lineCap = 'round';
-            ctx.strokeStyle = 'rgba(' + d.color + ',' + alpha.toFixed(3) + ')';
+            ctx.strokeStyle = 'rgba(' + d.color + ',' + opacity.toFixed(3) + ')';
             ctx.stroke();
         }
 
-        /* comet head: soft bloom + bright dot, breathing slowly */
-        if (active > 0 && active < ticks) {
-            var breath = 0.6 + 0.4 * Math.sin(d.phase);
-            var headAngle = (-Math.PI / 2) + ((active - 0.5) / ticks) * Math.PI * 2;
-            var hx = cx + Math.cos(headAngle) * (outer - 2);
-            var hy = cy + Math.sin(headAngle) * (outer - 2);
-            var radius = 17 + breath * 6;
-
-            var glow = ctx.createRadialGradient(hx, hy, 0, hx, hy, radius);
-            glow.addColorStop(0, 'rgba(' + d.color + ',' + (0.26 * breath).toFixed(3) + ')');
-            glow.addColorStop(0.45, 'rgba(' + d.color + ',' + (0.10 * breath).toFixed(3) + ')');
-            glow.addColorStop(1, 'rgba(' + d.color + ',0)');
-            ctx.beginPath();
-            ctx.arc(hx, hy, radius, 0, Math.PI * 2);
-            ctx.fillStyle = glow;
-            ctx.fill();
-
-            ctx.beginPath();
-            ctx.arc(hx, hy, 2.1, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(' + d.color + ',0.98)';
-            ctx.fill();
+        if (d.busy) {
+            /* WHEEL: a comet of ticks runs round the ring while work is running */
+            var head = d.spin % ticks;
+            for (i = 0; i < ticks; i++) {
+                var back = ((head - i) % ticks + ticks) % ticks;
+                if (back <= 9) {
+                    var t = 1 - back / 10;
+                    var a1 = 0.14 + 0.86 * t * t;
+                    var l1 = 10 + 5 * t;
+                    tick(i, l1, back < 2 ? 2.2 : 1.7, back < 2 ? 1 : a1);
+                } else {
+                    tick(i, 5, 1.6, 0.14);
+                }
+            }
+            dialGlow(d, cx, cy, outer, (-Math.PI / 2) + (head / ticks) * span, 24, 0.34);
+            return;
         }
+
+        /* VALUE RING: bright ticks up to the value (video behaviour) */
+        var pct = Math.max(0, Math.min(100, d.value));
+        var active = Math.round((pct / 100) * ticks);
+
+        for (i = 0; i < ticks; i++) {
+            isOn = i < active;
+            fromHead = active - i;
+            len = isOn ? 10 : 5;
+            alpha = isOn ? 0.90 : 0.15;
+            if (isOn && fromHead <= 1) { len = 15; alpha = 1; }
+            else if (isOn && fromHead <= 3) { len = 12; alpha = 1; }
+            tick(i, len, (isOn && fromHead <= 3) ? 2.1 : 1.6, alpha);
+        }
+
+        /* slow runner light: keeps the wheel alive even when nothing is running */
+        var runner = d.runner % ticks;
+        for (i = 0; i < 5; i++) {
+            var idx = (Math.round(runner) + i) % ticks;
+            var fade = i === 0 ? 0.30 : (i === 1 ? 0.20 : (i === 2 ? 0.13 : 0.07));
+            tick(idx, 9, 1.6, fade);
+        }
+
+        /* head bloom (breathing) */
+        if (active > 0 && active < ticks) {
+            dialGlow(d, cx, cy, outer, (-Math.PI / 2) + ((active - 0.5) / ticks) * span, 19, 0.24);
+        }
+    }
+
+    function dialGlow(d, cx, cy, outer, headAngle, radius, strength) {
+        var ctx = d.ctx;
+        var breath = 0.6 + 0.4 * Math.sin(d.phase);
+        var hx = cx + Math.cos(headAngle) * (outer - 2);
+        var hy = cy + Math.sin(headAngle) * (outer - 2);
+        var r = radius + breath * 6;
+        var glow = ctx.createRadialGradient(hx, hy, 0, hx, hy, r);
+        glow.addColorStop(0, 'rgba(' + d.color + ',' + (strength * breath).toFixed(3) + ')');
+        glow.addColorStop(0.45, 'rgba(' + d.color + ',' + (strength * 0.42 * breath).toFixed(3) + ')');
+        glow.addColorStop(1, 'rgba(' + d.color + ',0)');
+        ctx.beginPath();
+        ctx.arc(hx, hy, r, 0, Math.PI * 2);
+        ctx.fillStyle = glow;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(hx, hy, 2.1, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(' + d.color + ',0.98)';
+        ctx.fill();
+    }
+
+    /* wheel mode: on = spinning comet, off = settle to the real value */
+    function dialWheel(id, on, pct) {
+        var d = dials[id] || dialInit(id);
+        if (!d) { return; }
+        d.busy = !!on;
+        if (typeof pct === 'number') { d.busyPct = Math.max(0, Math.min(100, pct)); }
+        if (on) { d.spin = 0; }
     }
 
     function dialSet(id, value) {
@@ -973,11 +1032,14 @@
         d.target = Math.max(0, Math.min(100, value));
     }
 
+    var DIAL_VIEW = { dial: 'home', boostDial: 'booster' };
+
     function dialTick() {
         for (var key in dials) {
             if (!dials.hasOwnProperty(key)) { continue; }
             var d = dials[key];
             if (!d.canvas || !d.canvas.getContext) { continue; }
+            if (DIAL_VIEW[key] && state.view !== DIAL_VIEW[key]) { continue; }
             var diff = d.target - d.value;
             if (Math.abs(diff) > 0.25) {
                 d.value += diff * 0.085;
@@ -986,9 +1048,20 @@
             }
             d.phase += 0.12;
             if (d.phase > Math.PI * 2) { d.phase -= Math.PI * 2; }
+
+            if (d.busy) {
+                d.spin = (d.spin + 0.62) % 64;
+                d.phase += 0.16;
+            } else {
+                d.runner = (d.runner + 0.28) % 64;
+            }
             dialDraw(d);
+
             if (key === 'dial') {
-                setText($('healthValue'), Math.round(d.value) + '%');
+                setText($('healthValue'), Math.round(d.busy ? d.busyPct : d.value) + '%');
+            }
+            if (key === 'boostDial' && d.busy) {
+                setText($('boostPct'), Math.round(d.busyPct) + '%');
             }
         }
     }
@@ -1179,6 +1252,7 @@
         runAction('clean', ids.join(','), {
             bar: 'cleanBar',
             status: 'cleanStatus',
+            wheel: 'dial',
             quiet: true,
             patience: 120000,
             onDone: function (ok, total) {
@@ -1195,6 +1269,7 @@
         runAction('deepclean', '', {
             bar: 'cleanBar',
             status: 'cleanStatus',
+            wheel: 'dial',
             quiet: true,
             patience: 600000,
             onDone: function (ok, total) {
@@ -1382,6 +1457,7 @@
         runAction('quickboost', '', {
             bar: 'diagBar',
             status: 'diagStatus',
+            wheel: 'dial',
             quiet: true,
             patience: 180000,
             onDone: function (ok, total) {
@@ -1399,18 +1475,24 @@
         switchView('diagnosis');
         setText($('diagLead'), t('diag.analysing'));
         setBar('diagBar', 4);
+        dialWheel('dial', true, 4);
         var pct = 4;
         var timer = window.setInterval(function () {
             pct += 9;
             if (pct > 92) { pct = 92; }
             setBar('diagBar', pct);
+            dialWheel('dial', true, pct);
         }, 160);
         getStats(true, function () {
             window.clearInterval(timer);
             setBar('diagBar', 100);
+            dialWheel('dial', true, 100);
             state.scanning = false;
             renderDiagnosis(state.stats);
-            window.setTimeout(function () { setBar('diagBar', 0); }, 900);
+            window.setTimeout(function () {
+                setBar('diagBar', 0);
+                dialWheel('dial', false);
+            }, 700);
         });
     }
 
@@ -1443,7 +1525,10 @@
         } else {
             dialSet('boostDial', 0);
         }
-        setText($('boostPct'), on ? (ramFreePct + '%') : 'OFF');
+        var bd = dials.boostDial;
+        if (!bd || !bd.busy) {
+            setText($('boostPct'), on ? (ramFreePct + '%') : 'OFF');
+        }
     }
 
     function refreshBoost() {
@@ -1454,6 +1539,7 @@
         setText($('boostStatus'), t('boost.now') + '…');
         runAction('boost', '', {
             status: 'boostStatus',
+            wheel: 'boostDial',
             quiet: true,
             patience: 120000,
             onDone: function (ok, total) {
@@ -1733,6 +1819,8 @@
         });
         var content = $('content');
         if (content) { content.scrollTop = 0; }
+        if (name === 'home' && dials.dial) { dialDraw(dials.dial); }
+        if (name === 'booster' && dials.boostDial) { dialDraw(dials.boostDial); }
         if (name === 'changed') { renderHistory(); }
         if (name === 'booster') { refreshBoost(); }
         if (name === 'diagnosis') { renderDiagnosis(state.stats); }
