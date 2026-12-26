@@ -1,0 +1,37 @@
+name: build-exe
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows-exe:
+    name: Build ZyoonFreeOptimizer.exe
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install zig
+        run: pip install ziglang
+
+      - name: Smoke test the UI script
+        run: |
+          node --check app/ui/app.js
+          node tools/smoke-test.js
+
+      - name: Build
+        run: |
+          ZIG="$(python -c 'import ziglang, os; print(os.path.join(os.path.dirname(ziglang.__file__), "zig"))')" \
+            bash build-exe.sh
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZyoonFreeOptimizer
+          path: release/ZyoonFreeOptimizer.exe
+          if-no-files-found: error

@@ -1,0 +1,483 @@
+#Requires -Version 5.0
+<#
+    ZYOON Free Optimizer - action engine
+    ------------------------------------
+    Runs one optimisation task and streams progress lines to a text file that
+    the UI polls.  Line protocol (pipe separated, UTF-8):
+
+        LOG|<free text>
+        STEP|<step-id>|<run|done|skip|err>|<detail free text>
+        PCT|<0-100>            (-1 = indeterminate)
+        TOTAL|<bytes>
+        DONE|ok
+        DONE|err|<message>
+
+    Usage:
+        powershell -NoProfile -ExecutionPolicy Bypass -File actions.ps1 `
+                   -Action clean -Arg "temp,updates" -Progress "C:\...\p.txt"
+#>
+
+[CmdletBinding()]
+param(
+    [string]$Action = '',
+    [string]$Arg = '',
+    [string]$Progress = ''
+)
+
+$ErrorActionPreference = 'SilentlyContinue'
+$ProgressPreference = 'SilentlyContinue'
+$script:TotalBytes = [double]0
+$script:Action = $Action
+
+# --------------------------------------------------------------------------
+# progress channel
+# --------------------------------------------------------------------------
+function Write-Line {
+    param([string]$Text)
+    if ([string]::IsNullOrEmpty($Progress)) { return }
+    try {
+        $enc = New-Object System.Text.UTF8Encoding($false)
+        $bytes = $enc.GetBytes($Text + "`r`n")
+        $fs = [System.IO.File]::Open($Progress, [System.IO.FileMode]::Append,
+              [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+        $fs.Write($bytes, 0, $bytes.Length)
+        $fs.Close()
+    } catch { }
+}
+
+function Log {
+    param([string]$Message)
+    if ($null -eq $Message) { return }
+    $clean = ($Message -replace '[\r\n]+', ' ').Trim()
+    if ($clean.Length -eq 0) { return }
+    Write-Line ('LOG|' + $clean)
+}
+
+function Step {
+    param([string]$Id, [string]$State, [string]$Detail = '')
+    Write-Line ('STEP|' + $Id + '|' + $State + '|' + $Detail)
+}
+
+function Pct {
+    param([int]$Value)
+    Write-Line ('PCT|' + $Value)
+}
+
+function Format-Size {
+    param([double]$Bytes)
+    if ($Bytes -ge 1073741824) { return ('{0:N2} GB' -f ($Bytes / 1073741824)) }
+    if ($Bytes -ge 1048576) { return ('{0:N1} MB' -f ($Bytes / 1048576)) }
+    if ($Bytes -ge 1024) { return ('{0:N0} KB' -f ($Bytes / 1024)) }
+    return ('{0:N0} B' -f $Bytes)
+}
+
+function Finish {
+    param([string]$State = 'ok', [string]$Message = '')
+    Write-Line ('TOTAL|' + [int]$script:TotalBytes)
+    if ($State -eq 'ok') { Write-Line 'DONE|ok' }
+    else { Write-Line ('DONE|err|' + $Message) }
+    exit 0
+}
+
+function Add-Freed {
+    param([double]$Bytes)
+    if ($Bytes -gt 0) { $script:TotalBytes += $Bytes }
+}
+
+# --------------------------------------------------------------------------
+# helpers
+# --------------------------------------------------------------------------
+function Get-FolderBytes {
+    param([string]$Path)
+    if ([string]::IsNullOrEmpty($Path)) { return [double]0 }
+    if (-not (Test-Path -LiteralPath $Path)) { return [double]0 }
+    $sum = [double]0
+    try {
+        $items = Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue
+        foreach ($item in $items) { $sum += $item.Length }
+    } catch { }
+    return $sum
+}
+
+function Remove-Children {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    try {
+        $items = Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+        foreach ($item in $items) {
+            try {
+                Remove-Item -LiteralPath $item.FullName -Recurse -Force -ErrorAction SilentlyContinue
+            } catch { }
+        }
+    } catch { }
+}
+
+function Clear-Folder {
+    param([string]$Id, [string]$Path)
+    Step $Id 'run' ''
+    if ([string]::IsNullOrEmpty($Path) -or -not (Test-Path -LiteralPath $Path)) {
+        Step $Id 'skip' ''
+        return
+    }
+    $before = Get-FolderBytes $Path
+    Remove-Children $Path
+    $after = Get-FolderBytes $Path
+    $freed = $before - $after
+    if ($freed -lt 0) { $freed = 0 }
+    Add-Freed $freed
+    Step $Id 'done' (Format-Size $freed)
+}
+
+function Clear-Recycle {
+    Step 'recycle' 'run' ''
+    $freed = [double]0
+    $roots = @()
+    foreach ($drive in (Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue)) {
+        $roots += (Join-Path ($drive.Name + ':') '$Recycle.Bin')
+    }
+    foreach ($root in $roots) {
+        if (Test-Path -LiteralPath $root) {
+            $before = Get-FolderBytes $root
+            Remove-Children $root
+            $after = Get-FolderBytes $root
+            $freed += [Math]::Max(0, $before - $after)
+        }
+    }
+    Add-Freed $freed
+    Step 'recycle' 'done' (Format-Size $freed)
+}
+
+function Clear-Dumps {
+    Step 'dumps' 'run' ''
+    $freed = [double]0
+    $targets = @(
+        (Join-Path $env:LOCALAPPDATA 'CrashDumps'),
+        (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\WER'),
+        (Join-Path $env:SystemRoot 'Minidump'),
+        (Join-Path $env:SystemRoot 'LiveKernelReports')
+    )
+    foreach ($t in $targets) {
+        if (Test-Path -LiteralPath $t) {
+            $before = Get-FolderBytes $t
+            Remove-Children $t
+            $after = Get-FolderBytes $t
+            $freed += [Math]::Max(0, $before - $after)
+        }
+    }
+    Add-Freed $freed
+    Step 'dumps' 'done' (Format-Size $freed)
+}
+
+function Clear-Thumbnails {
+    Step 'thumbs' 'run' ''
+    $dir = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Explorer'
+    $freed = [double]0
+    if (Test-Path -LiteralPath $dir) {
+        $items = Get-ChildItem -LiteralPath $dir -Filter 'thumbcache_*.db' -Force -File -ErrorAction SilentlyContinue
+        foreach ($item in $items) {
+            $size = $item.Length
+            $done = $false
+            try {
+                Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop
+                $done = $true
+            } catch { $done = $false }
+            if ($done) { $freed += $size }
+        }
+    }
+    Add-Freed $freed
+    Step 'thumbs' 'done' (Format-Size $freed)
+}
+
+function Clear-Prefetch {
+    Step 'prefetch' 'run' ''
+    $dir = Join-Path $env:SystemRoot 'Prefetch'
+    $freed = [double]0
+    if (Test-Path -LiteralPath $dir) {
+        $before = Get-FolderBytes $dir
+        $items = Get-ChildItem -LiteralPath $dir -Filter '*.pf' -Force -File -ErrorAction SilentlyContinue
+        foreach ($item in $items) { Remove-Item -LiteralPath $item.FullName -Force -ErrorAction SilentlyContinue }
+        $after = Get-FolderBytes $dir
+        $freed = [Math]::Max(0, $before - $after)
+    }
+    Add-Freed $freed
+    Step 'prefetch' 'done' (Format-Size $freed)
+}
+
+function Invoke-DnsFlush {
+    Step 'dns' 'run' ''
+    try { & ipconfig.exe /flushdns 2>&1 | ForEach-Object { Log $_ } } catch { }
+    Step 'dns' 'done' ''
+}
+
+function Invoke-RamTrim {
+    Step 'ram' 'run' ''
+    $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+    $before = [double]0
+    if ($os) { $before = ($os.TotalVisibleMemorySize - $os.FreePhysicalMemory) * 1024 }
+
+    $signature = @'
+using System;
+using System.Runtime.InteropServices;
+public static class ZyoonMem {
+    [DllImport("psapi.dll", SetLastError = true)]
+    public static extern bool EmptyWorkingSet(IntPtr hProcess);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool CloseHandle(IntPtr handle);
+    [DllImport("ntdll.dll")]
+    public static extern int NtSetSystemInformation(int infoClass, IntPtr info, int length);
+    public static int TrimAll() {
+        int ok = 0;
+        foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcesses()) {
+            IntPtr h = IntPtr.Zero;
+            try {
+                h = OpenProcess(0x0100 | 0x0400, false, p.Id);
+                if (h != IntPtr.Zero) {
+                    if (EmptyWorkingSet(h)) ok++;
+                    CloseHandle(h);
+                }
+            } catch { }
+        }
+        return ok;
+    }
+}
+'@
+    try {
+        Add-Type -TypeDefinition $signature -ErrorAction SilentlyContinue
+        $count = [ZyoonMem]::TrimAll()
+        Log ("working sets trimmed: " + $count)
+    } catch { Log 'working set trim not available' }
+
+    try { [System.GC]::Collect() } catch { }
+    try { [System.GC]::WaitForPendingFinalizers() } catch { }
+
+    $os2 = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+    $freed = [double]0
+    if ($os2 -and $os) {
+        $after = ($os2.TotalVisibleMemorySize - $os2.FreePhysicalMemory) * 1024
+        $freed = $before - $after
+    }
+    if ($freed -lt 0) { $freed = 0 }
+    Log ('ram reclaimed approx ' + (Format-Size $freed))
+    Step 'ram' 'done' (Format-Size $freed)
+}
+
+function Set-PowerPlan {
+    param([string]$Plan)
+    Step 'power' 'run' ''
+    $scheme = 'SCHEME_BALANCED'
+    if ($Plan -eq 'high') { $scheme = 'SCHEME_MIN' }
+    if ($Plan -eq 'ultimate') { $scheme = 'e9a42b02-d5df-448d-aa00-03f14749eb61' }
+    try { & powercfg.exe /setactive $scheme 2>&1 | ForEach-Object { Log $_ } } catch { }
+    Step 'power' 'done' $Plan
+}
+
+function Set-Hibernate {
+    param([string]$Mode)
+    Step 'hibernate' 'run' ''
+    if ($Mode -eq 'off') { & powercfg.exe /hibernate off 2>&1 | ForEach-Object { Log $_ } }
+    else { & powercfg.exe /hibernate on 2>&1 | ForEach-Object { Log $_ } }
+    Step 'hibernate' 'done' $Mode
+}
+
+function Set-Telemetry {
+    param([string]$Mode)
+    Step 'telemetry' 'run' ''
+    $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'
+    if ($Mode -eq 'off') {
+        foreach ($svc in @('DiagTrack', 'dmwappushservice')) {
+            try {
+                Stop-Service -Name $svc -Force -ErrorAction SilentlyContinue
+                Set-Service -Name $svc -StartupType Disabled -ErrorAction SilentlyContinue
+            } catch { }
+        }
+        try {
+            if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+            New-ItemProperty -Path $key -Name 'AllowTelemetry' -Value 0 -PropertyType DWord -Force | Out-Null
+        } catch { }
+        Log 'telemetry services disabled'
+    } else {
+        try {
+            Set-Service -Name 'DiagTrack' -StartupType Automatic -ErrorAction SilentlyContinue
+            Start-Service -Name 'DiagTrack' -ErrorAction SilentlyContinue
+            Set-Service -Name 'dmwappushservice' -StartupType Manual -ErrorAction SilentlyContinue
+        } catch { }
+        try { Remove-ItemProperty -Path $key -Name 'AllowTelemetry' -Force -ErrorAction SilentlyContinue } catch { }
+        Log 'telemetry services restored'
+    }
+    Step 'telemetry' 'done' $Mode
+}
+
+function Set-VisualEffects {
+    param([string]$Mode)
+    Step 'visualfx' 'run' ''
+    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects'
+    try {
+        if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+        $value = 0
+        if ($Mode -eq 'performance') { $value = 2 }
+        New-ItemProperty -Path $key -Name 'VisualFXSetting' -Value $value -PropertyType DWord -Force | Out-Null
+        Log ('visual effects set to ' + $Mode)
+    } catch { }
+    Step 'visualfx' 'done' $Mode
+}
+
+function Invoke-Sfc {
+    Step 'sfc' 'run' ''
+    Pct (-1)
+    try {
+        & cmd.exe /c "sfc /scannow" 2>&1 | ForEach-Object {
+            $text = [string]$_
+            $text = $text -replace "`0", ''
+            if ($text.Trim().Length -gt 0) { Log $text.Trim() }
+        }
+    } catch { }
+    Step 'sfc' 'done' ''
+}
+
+function Invoke-Dism {
+    Step 'dism' 'run' ''
+    try {
+        $dism = Join-Path $env:SystemRoot 'System32\Dism.exe'
+        & $dism /Online /Cleanup-Image /RestoreHealth 2>&1 | ForEach-Object {
+            $text = [string]$_
+            if ($text -match '(\d+[\.,]\d+)%') {
+                $p = [double]($matches[1] -replace ',', '.')
+                Pct ([int]$p)
+            }
+            if ($text.Trim().Length -gt 0) { Log $text.Trim() }
+        }
+    } catch { }
+    Step 'dism' 'done' ''
+}
+
+function Invoke-DiskOptimize {
+    Step 'disktrim' 'run' ''
+    $letter = $env:SystemDrive.TrimEnd(':')
+    try {
+        Optimize-Volume -DriveLetter $letter -Verbose 4>&1 | ForEach-Object {
+            $text = [string]$_
+            if ($text.Trim().Length -gt 0) { Log $text.Trim() }
+            if ($text -match '(\d+)\s*%') { Pct ([int]$matches[1]) }
+        }
+    } catch { Log 'volume optimisation reported an error' }
+    Step 'disktrim' 'done' ''
+}
+
+# --------------------------------------------------------------------------
+# task definitions
+# --------------------------------------------------------------------------
+function Invoke-CleanSet {
+    param([string]$Ids)
+    $list = @()
+    if ([string]::IsNullOrEmpty($Ids)) { $Ids = 'temp,temp-win,updates,delivery,thumbs,recycle,dumps,inetcache' }
+    foreach ($part in $Ids.Split(',')) {
+        $v = $part.Trim()
+        if ($v.Length -gt 0) { $list += $v }
+    }
+    $count = $list.Count
+    $index = 0
+    foreach ($id in $list) {
+        $index++
+        if ($count -gt 0) { Pct ([int](($index - 1) * 100 / $count)) }
+        switch ($id) {
+            'temp'      { Clear-Folder 'temp' $env:TEMP }
+            'temp-win'  { Clear-Folder 'temp-win' (Join-Path $env:SystemRoot 'Temp') }
+            'updates'   { Clear-Folder 'updates' (Join-Path $env:SystemRoot 'SoftwareDistribution\Download') }
+            'delivery'  { Clear-Folder 'delivery' (Join-Path $env:SystemRoot 'ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization') }
+            'inetcache' { Clear-Folder 'inetcache' (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\INetCache') }
+            'thumbs'    { Clear-Thumbnails }
+            'recycle'   { Clear-Recycle }
+            'dumps'     { Clear-Dumps }
+            'prefetch'  { Clear-Prefetch }
+            'logs'      { Clear-Folder 'logs' (Join-Path $env:SystemRoot 'Logs') }
+            default     { Step $id 'skip' '' }
+        }
+    }
+    Pct 100
+}
+
+# --------------------------------------------------------------------------
+# main
+# --------------------------------------------------------------------------
+$act = ''
+if ($Action) { $act = $Action.ToLower() }
+$argval = ''
+if ($Arg) { $argval = $Arg.ToLower() }
+
+Write-Line ('LOG|action: ' + $act)
+Pct 0
+
+switch ($act) {
+    'quickboost' {
+        Step 'temp' 'run' ''
+        Clear-Folder 'temp' $env:TEMP
+        Pct 12
+        Clear-Folder 'temp-win' (Join-Path $env:SystemRoot 'Temp')
+        Pct 24
+        Clear-Folder 'updates' (Join-Path $env:SystemRoot 'SoftwareDistribution\Download')
+        Pct 36
+        Clear-Folder 'delivery' (Join-Path $env:SystemRoot 'ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization')
+        Pct 48
+        Clear-Thumbnails
+        Pct 58
+        Clear-Dumps
+        Pct 66
+        Clear-Recycle
+        Pct 76
+        Clear-Folder 'inetcache' (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\INetCache')
+        Pct 84
+        Invoke-DnsFlush
+        Pct 92
+        Invoke-RamTrim
+        Pct 100
+    }
+    'clean' {
+        Invoke-CleanSet $argval
+    }
+    'ramtrim' {
+        Invoke-RamTrim
+    }
+    'dnsflush' {
+        Invoke-DnsFlush
+    }
+    'recycle' {
+        Clear-Recycle
+    }
+    'powerplan' {
+        Set-PowerPlan $argval
+    }
+    'hibernate' {
+        Set-Hibernate $argval
+    }
+    'telemetry' {
+        Set-Telemetry $argval
+    }
+    'visualfx' {
+        Set-VisualEffects $argval
+    }
+    'repair' {
+        if ($argval -eq 'dism') { Invoke-Dism }
+        elseif ($argval -eq 'sfc') { Invoke-Sfc }
+        else { Invoke-Sfc; Invoke-Dism }
+    }
+    'diskopt' {
+        Invoke-DiskOptimize
+    }
+    'uninstall' {
+        Step 'uninstall' 'run' ''
+        $target = Split-Path -Parent $PSScriptRoot
+        if ($target -and ($target -match 'ZyoonOptimizer$')) {
+            $cmd = 'timeout /t 3 >nul & rmdir /s /q "' + $target + '"'
+            Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $cmd -WindowStyle Hidden
+        }
+        Step 'uninstall' 'done' ''
+    }
+    default {
+        Log ('unknown action: ' + $act)
+        Finish 'err' 'unknown action'
+    }
+}
+
+Finish 'ok'
