@@ -200,7 +200,12 @@ jobs:
               # the exact requests a browser/antivirus shim makes — none may answer 501
               $ping = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/ping" -TimeoutSec 5 -UseBasicParsing
               $page = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -TimeoutSec 5 -UseBasicParsing
-              $pageOk = ($page.Content -match "Zyoon") -and ($page.Content -notmatch "not found")
+              $pageOk = ($page.Content -match "Zyoon") -and ($page.Content -notmatch "not found") -and ($page.Content -notmatch "GUI files not found")
+              $ui = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/ui" -TimeoutSec 5 -UseBasicParsing
+              $uiText = $ui.Content
+              if ($uiText.Length -gt 700) { $uiText = $uiText.Substring(0, 700) }
+              Write-Output "::notice title=ui-resolution::$uiText"
+              Write-Output "::notice title=page-head::$($page.Content.Substring(0, [Math]::Min(240, $page.Content.Length)))"
               $head = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -Method Head -TimeoutSec 5 -UseBasicParsing
               $optCode = 0
               try {
