@@ -64,6 +64,9 @@
             <button class="rail-item" data-view="diagnosis" data-tip="Diagnosis">
                 <span class="ico" data-icon="gauge"></span>
             </button>
+            <button class="rail-item" data-view="drivers" data-tip="Driver updater">
+                <span class="ico" data-icon="chip"></span>
+            </button>
             <button class="rail-item" data-view="benchmark" data-tip="Benchmark">
                 <span class="ico" data-icon="chart"></span>
             </button>
@@ -110,11 +113,10 @@
 
                     <div class="card health-card">
                         <div class="scan-wrap">
-                            <canvas id="scanner" width="300" height="300"></canvas>
-                            <div class="scan-core"></div>
-                            <div class="dial-center">
-                                <div class="dial-value" id="healthValue">0%</div>
-                                <div class="dial-label">Health &middot; <span id="healthLabel" data-i18n="home.checking">checking…</span></div>
+                            <canvas id="scanner" width="260" height="260"></canvas>
+                            <div class="scan-caption">
+                                <div class="scan-value" id="healthValue">0%</div>
+                                <div class="scan-sub">Health &middot; <span id="healthLabel" data-i18n="home.checking">checking…</span></div>
                             </div>
                         </div>
 
@@ -271,6 +273,12 @@
                                 </button>
                             </div>
 
+                            <div class="switch-row">
+                                <span class="switch-label" data-i18n="boost.toggle">Background booster</span>
+                                <span class="tswitch" id="boostSwitch"><i></i></span>
+                                <span class="switch-hint" id="boostSwitchHint" data-i18n="boost.toggleHint">on till you switch it off</span>
+                            </div>
+
                             <div class="status-line" id="boostStatus"></div>
                         </div>
 
@@ -280,6 +288,10 @@
                             <div class="bstat"><small data-i18n="boost.ram">Free memory now</small><b id="boostRam">--</b></div>
                             <div class="bstat"><small data-i18n="boost.uptime">Running for</small><b id="boostUptime">--</b></div>
                             <div class="bstat"><small data-i18n="boost.last">Last boost</small><b id="boostLast">--</b></div>
+                            <div class="bstat"><small data-i18n="boost.prio">High CPU priority</small><b id="boostPrio">OFF</b></div>
+                            <div class="bstat"><small data-i18n="boost.plan">Power plan</small><b id="boostPlan">--</b></div>
+                            <div class="bstat"><small data-i18n="boost.nagle">Low latency (Nagle)</small><b id="boostNagle">OFF</b></div>
+                            <div class="bstat"><small data-i18n="boost.tray">Tray status</small><b id="boostTray">--</b></div>
                         </div>
                     </div>
 
@@ -351,6 +363,58 @@
                 </section>
 
                 <!-- ---------------------------------------------------- BENCHMARK -->
+                <!-- ---------------------------------------------- DRIVERS -->
+                <section class="view" id="view-drivers">
+                    <div class="pill-row">
+                        <button class="pill active"><span class="ico" data-icon="chip"></span><span data-i18n="drv.tab">Driver updater</span><span class="chip-free small">FREE</span></button>
+                    </div>
+
+                    <div class="head-row">
+                        <div>
+                            <h2 data-i18n="drv.title">Driver updater</h2>
+                            <p class="lead" data-i18n="drv.lead">Live scan of GPU, chipset, audio, network, storage controllers and USB drivers — with one silent update and verify run.</p>
+                        </div>
+                        <div class="head-actions">
+                            <button class="btn-white small" id="btnDrvUpdate">
+                                <span class="ico" data-icon="download"></span>
+                                <span data-i18n="drv.updateAll">Update &amp; verify all</span>
+                            </button>
+                            <button class="btn-ghost small" id="btnDrvScan">
+                                <span class="ico" data-icon="refresh"></span>
+                                <span data-i18n="drv.scan">Scan again</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="drv-counts">
+                        <div class="dcard"><b id="drvOk">0</b><small data-i18n="drv.ok">Up to date</small></div>
+                        <div class="dcard warn"><b id="drvUpdate">0</b><small data-i18n="drv.upd">Update available</small></div>
+                        <div class="dcard bad"><b id="drvCritical">0</b><small data-i18n="drv.crit">Critical</small></div>
+                    </div>
+
+                    <div class="progress-line">
+                        <div class="bar"><i id="drvBar"></i></div>
+                        <small id="drvStatus">--</small>
+                    </div>
+
+                    <div class="card drv-card">
+                        <div class="drv-head">
+                            <span data-i18n="drv.device">Device</span>
+                            <span data-i18n="drv.current">Current</span>
+                            <span data-i18n="drv.latest">Latest</span>
+                            <span data-i18n="drv.status">Status</span>
+                        </div>
+                        <div id="drvRows"></div>
+                    </div>
+
+                    <div class="card">
+                        <div class="col-title" data-i18n="drv.console">Live status console</div>
+                        <div class="console" id="drvConsole"></div>
+                    </div>
+
+                    <p class="muted" data-i18n="drv.note">Zyon uses Windows' own driver servicing (Windows Update + pnputil): nothing is downloaded from third-party sites, and every step is logged above.</p>
+                </section>
+
                 <section class="view" id="view-benchmark">
                     <div class="pill-row">
                         <button class="pill active"><span class="ico" data-icon="chart"></span><span data-i18n="bench.tab">Benchmark</span></button>

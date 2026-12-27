@@ -84,6 +84,7 @@
         process: '<circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M8.4 6h7.2"/><path d="M7.4 8.2L11 15.8"/><path d="M16.6 8.2L13 15.8"/>',
         trash: '<path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 12.5h9L17.5 7"/><path d="M10.5 10.5v6"/><path d="M13.5 10.5v6"/>',
         download: '<path d="M12 4v10"/><path d="M8 11l4 4 4-4"/><path d="M4 18.5h16"/>',
+        chip: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/><rect x="9.8" y="9.8" width="4.4" height="4.4" rx="1"/><path d="M10 3v3.5"/><path d="M14 3v3.5"/><path d="M10 17.5V21"/><path d="M14 17.5V21"/><path d="M3 10h3.5"/><path d="M3 14h3.5"/><path d="M17.5 10H21"/><path d="M17.5 14H21"/>',
         cloud: '<path d="M7 18a4 4 0 0 1-.5-7.97A5 5 0 0 1 16 9.5a3.5 3.5 0 0 1 1 6.9z"/>',
         image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-9 8"/>',
         alert: '<path d="M12 3.2l9 16.6H3z"/><path d="M12 9.5v4.6"/><circle cx="12" cy="17" r="0.9"/>',
@@ -191,6 +192,33 @@
             'clean.foot': "We only remove what's safe. Your personal files are never touched.",
             'clean.done': 'Cleaned {0}.',
             'home.smartDone': 'Smart Optimization done. {0} freed.',
+            'scan.areas': '{0} of 6 areas checked',
+            'drv.tab': 'Driver updater',
+            'drv.title': 'Driver updater',
+            'drv.lead': 'Live scan of GPU, chipset, audio, network, storage controllers and USB drivers — with one silent update and verify run.',
+            'drv.updateAll': 'Update & verify all',
+            'drv.scan': 'Scan again',
+            'drv.device': 'Device',
+            'drv.current': 'Current',
+            'drv.latest': 'Latest',
+            'drv.status': 'Status',
+            'drv.ok': 'Up to date',
+            'drv.upd': 'Update available',
+            'drv.crit': 'Critical',
+            'drv.console': 'Live status console',
+            'drv.note': 'Zyon uses the Windows driver servicing stack (Windows Update + pnputil): nothing is downloaded from third-party sites, and every step is logged above.',
+            'drv.tagOk': 'Up to date',
+            'drv.tagUpdate': 'Update available',
+            'drv.tagCritical': 'Critical',
+            'drv.code': 'code {0}',
+            'drv.scanning': 'Scanning hardware…',
+            'drv.scanDone': '{0} drivers checked.',
+            'drv.updating': 'Updating and verifying…',
+            'drv.done': 'Drivers verified.',
+            'drv.confirm': 'Zyon will create a restore point, ask Windows Update for driver packages, install them silently, then verify signatures, registry entries and device status codes. Problems are rolled back and retried automatically. Continue?',
+            'drv.empty': 'No drivers detected yet',
+            'drv.emptySub': 'Press Scan again.',
+            'drv.lastScan': 'Last scan {0}',
             'boost.tab': 'Unlimited booster',
             'boost.title': 'Unlimited Time Booster',
             'boost.lead': 'Boosts memory and wipes temp files again and again - with no time limit. Once you turn it on it keeps working in the background even after you close this window.',
@@ -207,6 +235,18 @@
             'boost.ram': 'Free memory now',
             'boost.uptime': 'Running for',
             'boost.last': 'Last boost',
+            'boost.toggle': 'Background booster',
+            'boost.toggleHint': 'on till you switch it off',
+            'boost.prio': 'High CPU priority',
+            'boost.plan': 'Power plan',
+            'boost.nagle': 'Low latency (Nagle)',
+            'boost.tray': 'Tray status',
+            'boost.prioOn': 'Active',
+            'boost.prioOff': 'OFF',
+            'boost.lowLatency': 'ON',
+            'boost.offShort': 'OFF',
+            'boost.trayOn': 'Running in tray',
+            'boost.trayOff': '—',
             'boost.does': 'WHAT THE BOOSTER DOES',
             'boost.d1': 'Trims the working memory of every app (RAM free instantly).',
             'boost.d2': 'Deletes temp files older than one hour - never your documents.',
@@ -373,6 +413,33 @@
             'clean.foot': 'Hum sirf mehfooz cheezein hataate hain. Aap ki personal files ko kabhi nahi chhua jata.',
             'clean.done': '{0} saaf ho gaya.',
             'home.smartDone': 'Smart Optimization mukammal. {0} free hua.',
+            'scan.areas': '6 mein se {0} areas check ho gaye',
+            'drv.tab': 'Driver updater',
+            'drv.title': 'Driver updater',
+            'drv.lead': 'GPU, chipset, audio, network, storage aur USB drivers ka live scan — phir ek hi click mein silent update aur verify.',
+            'drv.updateAll': 'Update aur verify all',
+            'drv.scan': 'Dobara scan',
+            'drv.device': 'Device',
+            'drv.current': 'Mojooda',
+            'drv.latest': 'Naya',
+            'drv.status': 'Status',
+            'drv.ok': 'Up to date',
+            'drv.upd': 'Update available',
+            'drv.crit': 'Critical',
+            'drv.console': 'Live status console',
+            'drv.note': 'Zyon Windows ki apni driver servicing (Windows Update + pnputil) use karta hai — kisi third-party site se kuch download nahi hota, aur har step upar log hota hai.',
+            'drv.tagOk': 'Up to date',
+            'drv.tagUpdate': 'Update available',
+            'drv.tagCritical': 'Critical',
+            'drv.code': 'code {0}',
+            'drv.scanning': 'Hardware scan ho raha hai…',
+            'drv.scanDone': '{0} drivers check ho gaye.',
+            'drv.updating': 'Update aur verify chal raha hai…',
+            'drv.done': 'Drivers verify ho gaye.',
+            'drv.confirm': 'Zyon restore point banaye ga, Windows Update se driver packages mangega, unhein silently install karega, phir signatures, registry aur device status codes verify karega. Nakaam hone par rollback aur retry khud karega. Chalayein?',
+            'drv.empty': 'Abhi koi driver detect nahi hua',
+            'drv.emptySub': 'Dobara scan dabaiye.',
+            'drv.lastScan': 'Aakhri scan {0}',
             'boost.tab': 'Unlimited booster',
             'boost.title': 'Unlimited Time Booster',
             'boost.lead': 'Memory boost aur temp files ki safai baar baar - koi time limit nahi. Aik dafa on karein to window band karne ke baad bhi background mein chalta rehta hai.',
@@ -389,6 +456,18 @@
             'boost.ram': 'Abhi free memory',
             'boost.uptime': 'Chal raha hai',
             'boost.last': 'Aakhri boost',
+            'boost.toggle': 'Background booster',
+            'boost.toggleHint': 'jab tak aap band na karein',
+            'boost.prio': 'High CPU priority',
+            'boost.plan': 'Power plan',
+            'boost.nagle': 'Low latency (Nagle)',
+            'boost.tray': 'Tray status',
+            'boost.prioOn': 'Active',
+            'boost.prioOff': 'OFF',
+            'boost.lowLatency': 'ON',
+            'boost.offShort': 'OFF',
+            'boost.trayOn': 'Tray mein chal raha',
+            'boost.trayOff': '—',
             'boost.does': 'BOOSTER KYA KARTA HAI',
             'boost.d1': 'Har app ki working memory trim karta hai (RAM foran free).',
             'boost.d2': 'Aik ghante se purani temp files hataata hai - aap ke documents kabhi nahi.',
@@ -498,6 +577,15 @@
 
     /* ------------------------------------------------------------ dom */
     function $(id) { return document.getElementById(id); }
+
+    function esc(text) {
+        if (text === undefined || text === null) { return ''; }
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
 
     function addClass(el, cls) {
         if (!el) { return; }
@@ -820,7 +908,7 @@
             for (var i = 0; i < lines.length; i++) { handleLine(lines[i]); }
         }, 130);
 
-        if (!runScript('actions.ps1', '-Action ' + action + (arg ? ' -Arg "' + arg + '"' : '') +
+        if (!runScript(o.script || 'actions.ps1', '-Action ' + action + (arg ? ' -Arg "' + arg + '"' : '') +
                 ' -Progress "' + PROGRESS_FILE + '"')) {
             finish(false, 'spawn');
         }
@@ -1075,26 +1163,36 @@
     }
 
     /* ==========================================================================
-       SCANNER  -  futuristic radar ring + 3D dotted particle sphere (Home).
-       Layers, outside in:
-         · faint architectural grid with crosshair marks
-         · dashed HUD ring, rotates clockwise (360 degrees in 40 s while idle)
-         · 4 arc segments that pulse when idle and fill with the scan progress
-         · 4 orbital nodes that light up as the scan passes them
-         · 3D dotted globe (lat/long dots, perspective tilt, depth shading)
-         · radar sweep beam while a scan is running
+       SCANNER  -  locked radar + 3D dotted sphere (Home).
+       Values are fixed by spec:
+         grid 32px at 3.5% white, #0A0A0E, radial edge vignette
+         sphere: 22 rings, X tilt 0.42 rad, front dots #FFFFFF @1.9px,
+                 back dots #2A2A35 @0.8px
+         4 badges 28x28 (#141419, 1px rgba(255,255,255,0.18)) at 90 degrees,
+                 orbit radius 86px
+         idle: orbit 0.012 rad/frame, sphere Y 0.022 rad/frame
+         6 segment progress track at radius 112px
        ========================================================================== */
+    var SCAN = {
+        SIZE: 260,
+        RING: 112,
+        ORBIT: 86,
+        BADGE: 28,
+        SPHERE: 62,
+        ORBIT_SPEED: 0.012,
+        SPHERE_SPEED: 0.022,
+        TILT: 0.42,
+        SEGMENTS: 6,
+        FAST: 2.6,
+        GRID: 32
+    };
+
     var scan = {
         canvas: null,
         ctx: null,
-        size: 0,
-        cx: 0,
-        cy: 0,
         dots: [],
-        ring: 0,
         orbit: 0,
         yaw: 0,
-        pitch: 0.32,
         active: false,
         value: 0,
         pct: 0,
@@ -1103,8 +1201,7 @@
         speed: 1,
         speedFrom: 1,
         speedTo: 1,
-        speedT: 1,
-        sweep: 0
+        speedT: 1
     };
 
     function scannerInit() {
@@ -1112,30 +1209,26 @@
         if (!canvas || !canvas.getContext) { return false; }
         scan.canvas = canvas;
         scan.ctx = canvas.getContext('2d');
-        scan.size = canvas.width;
-        scan.cx = scan.size / 2;
-        scan.cy = scan.size / 2;
 
+        /* 22 rings: 11 latitude + 11 longitude */
         var dots = [];
         var lat, lon, i, j;
 
-        /* latitude rings */
         for (lat = -75; lat <= 75; lat += 15) {
             var rLat = lat * Math.PI / 180;
             var radius = Math.cos(rLat);
             var y = Math.sin(rLat);
-            var count = Math.max(6, Math.round(30 * radius));
+            var count = Math.max(6, Math.round(26 * radius));
             for (i = 0; i < count; i++) {
                 var a = (i / count) * Math.PI * 2;
                 dots.push({ x: Math.cos(a) * radius, y: y, z: Math.sin(a) * radius });
             }
         }
 
-        /* longitude rings */
-        for (lon = 0; lon < 180; lon += 30) {
-            var rLon = lon * Math.PI / 180;
-            for (j = 0; j < 13; j++) {
-                var b = -Math.PI / 2 + (j / 12) * Math.PI;
+        for (lon = 0; lon < 11; lon++) {
+            var rLon = (lon / 11) * Math.PI;
+            for (j = 0; j < 12; j++) {
+                var b = -Math.PI / 2 + (j / 11) * Math.PI;
                 dots.push({
                     x: Math.cos(rLon) * Math.cos(b),
                     y: Math.sin(b),
@@ -1148,216 +1241,199 @@
         return true;
     }
 
-    function scanArc(ctx, cx, cy, r, a0, a1, width, alpha) {
-        if (a1 <= a0) { return; }
+    function roundPath(ctx, x, y, w, h, r) {
         ctx.beginPath();
-        ctx.arc(cx, cy, r, a0, a1, false);
-        ctx.lineWidth = width;
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = 'rgba(255,255,255,' + alpha.toFixed(3) + ')';
-        ctx.stroke();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.arcTo ? ctx.arcTo(x + w, y, x + w, y + r, r) : ctx.lineTo(x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.arcTo ? ctx.arcTo(x + w, y + h, x + w - r, y + h, r) : ctx.lineTo(x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.arcTo ? ctx.arcTo(x, y + h, x, y + h - r, r) : ctx.lineTo(x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.arcTo ? ctx.arcTo(x, y, x + r, y, r) : ctx.lineTo(x + r, y);
+        ctx.closePath();
     }
 
-    function scanGrid(ctx) {
-        var S = scan.size;
-        var step = S / 12;
-        var p;
+    function badgeIcon(ctx, kind, cx, cy) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = 1.1;
 
-        ctx.lineWidth = 1;
-        for (p = step; p < S; p += step) {
-            ctx.strokeStyle = 'rgba(255,255,255,0.028)';
-            ctx.beginPath();
-            ctx.moveTo(p, 0); ctx.lineTo(p, S);
-            ctx.moveTo(0, p); ctx.lineTo(S, p);
-            ctx.stroke();
+        if (kind === 'cpu') {
+            ctx.strokeRect(cx - 4, cy - 4, 8, 8);
+            ctx.fillRect(cx - 1.4, cy - 1.4, 2.8, 2.8);
+            for (var p = -2; p <= 2; p += 2) {
+                ctx.beginPath();
+                ctx.moveTo(cx + p, cy - 7); ctx.lineTo(cx + p, cy - 4);
+                ctx.moveTo(cx + p, cy + 4); ctx.lineTo(cx + p, cy + 7);
+                ctx.moveTo(cx - 7, cy + p); ctx.lineTo(cx - 4, cy + p);
+                ctx.moveTo(cx + 4, cy + p); ctx.lineTo(cx + 7, cy + p);
+                ctx.stroke();
+            }
+            return;
         }
-
-        /* crosshair marks around the centre */
-        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-        for (p = 0; p < 4; p++) {
-            var a = (p / 4) * Math.PI * 2 + Math.PI / 4;
-            var mx = scan.cx + Math.cos(a) * (scan.size * 0.31);
-            var my = scan.cy + Math.sin(a) * (scan.size * 0.31);
-            ctx.beginPath();
-            ctx.moveTo(mx - 5, my); ctx.lineTo(mx + 5, my);
-            ctx.moveTo(mx, my - 5); ctx.lineTo(mx, my + 5);
-            ctx.stroke();
+        if (kind === 'ram') {
+            ctx.strokeRect(cx - 6, cy - 3, 12, 6);
+            for (var k = -3; k <= 3; k += 2) {
+                ctx.beginPath();
+                ctx.moveTo(cx + k, cy - 3); ctx.lineTo(cx + k, cy + 3);
+                ctx.stroke();
+            }
+            return;
         }
+        if (kind === 'storage') {
+            ctx.beginPath();
+            ctx.ellipse ? ctx.ellipse(cx, cy - 4, 5, 2, 0, 0, Math.PI * 2) : ctx.arc(cx, cy - 4, 2, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(cx - 5, cy - 4); ctx.lineTo(cx - 5, cy + 4);
+            ctx.moveTo(cx + 5, cy - 4); ctx.lineTo(cx + 5, cy + 4);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.ellipse ? ctx.ellipse(cx, cy + 4, 5, 2, 0, 0, Math.PI) : ctx.arc(cx, cy + 4, 2, 0, Math.PI);
+            ctx.stroke();
+            return;
+        }
+        /* GPU / network card */
+        ctx.strokeRect(cx - 6, cy - 4, 12, 8);
+        ctx.beginPath();
+        ctx.arc(cx - 2, cy, 2.1, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx + 2, cy - 2); ctx.lineTo(cx + 4.5, cy - 2);
+        ctx.moveTo(cx + 2, cy); ctx.lineTo(cx + 4.5, cy);
+        ctx.moveTo(cx + 2, cy + 2); ctx.lineTo(cx + 4.5, cy + 2);
+        ctx.stroke();
     }
 
     function scannerDraw() {
         var ctx = scan.ctx;
-        var S = scan.size;
-        var cx = scan.cx;
-        var cy = scan.cy;
+        var S = SCAN.SIZE;
+        var c = S / 2;
         var i;
 
-        ctx.clearRect(0, 0, S, S);
-        scanGrid(ctx);
+        /* background + 32px grid + vignette */
+        ctx.fillStyle = '#0A0A0E';
+        ctx.fillRect(0, 0, S, S);
 
-        var rOuter = S * 0.470;
-        var rMid = S * 0.372;
-        var rNode = S * 0.425;
-        var rSphere = S * 0.212;
-        var breathe = 0.5 + 0.5 * Math.sin(scan.pulse);
-
-        /* ---- outer dashed HUD ring (rotates clockwise) ---- */
-        var ticks = 72;
-        for (i = 0; i < ticks; i++) {
-            var angle = (-Math.PI / 2) + (i / ticks) * Math.PI * 2 + scan.ring;
-            var major = (i % 6 === 0);
-            var len = major ? 9 : 5;
-            var alpha = major ? 0.55 : 0.26;
-            if (scan.active && ((i + Math.floor(scan.ring * 6)) % 9 === 0)) { alpha += 0.25; }
+        ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+        ctx.lineWidth = 1;
+        for (i = SCAN.GRID; i < S; i += SCAN.GRID) {
             ctx.beginPath();
-            ctx.moveTo(cx + Math.cos(angle) * (rOuter - len), cy + Math.sin(angle) * (rOuter - len));
-            ctx.lineTo(cx + Math.cos(angle) * rOuter, cy + Math.sin(angle) * rOuter);
-            ctx.lineWidth = major ? 1.8 : 1.3;
-            ctx.lineCap = 'round';
-            ctx.strokeStyle = 'rgba(255,255,255,' + alpha.toFixed(3) + ')';
+            ctx.moveTo(i, 0); ctx.lineTo(i, S);
+            ctx.moveTo(0, i); ctx.lineTo(S, i);
             ctx.stroke();
         }
 
-        /* ---- radar sweep beam (active only) ---- */
-        if (scan.active) {
-            var slices = 20;
-            var span = 0.95;
-            var beamIn = rNode * 0.96;
-            for (i = 0; i < slices; i++) {
-                var t = i / slices;
-                var b0 = scan.sweep - span * (1 - t);
-                var b1 = b0 + span / slices + 0.006;
-                ctx.beginPath();
-                ctx.arc(cx, cy, (beamIn + rOuter) / 2, b0, b1, false);
-                ctx.lineWidth = rOuter - beamIn;
-                ctx.strokeStyle = 'rgba(255,255,255,' + (0.045 * t).toFixed(3) + ')';
-                ctx.stroke();
-            }
-            /* leading edge of the sweep */
-            ctx.beginPath();
-            ctx.moveTo(cx + Math.cos(scan.sweep) * beamIn, cy + Math.sin(scan.sweep) * beamIn);
-            ctx.lineTo(cx + Math.cos(scan.sweep) * rOuter, cy + Math.sin(scan.sweep) * rOuter);
-            ctx.lineWidth = 1.4;
-            ctx.strokeStyle = 'rgba(255,255,255,0.20)';
-            ctx.stroke();
-        }
+        var vig = ctx.createRadialGradient(c, c, S * 0.22, c, c, S * 0.72);
+        vig.addColorStop(0, 'rgba(10,10,14,0)');
+        vig.addColorStop(0.72, 'rgba(10,10,14,0.45)');
+        vig.addColorStop(1, 'rgba(10,10,14,0.95)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, S, S);
 
-        /* ---- middle ring: 4 arc segments ---- */
-        var segs = 4;
-        var gap = 0.085;
+        /* ---- 6-segment progress track (radius 112) ---- */
+        var segs = SCAN.SEGMENTS;
         var per = (Math.PI * 2) / segs;
+        var gap = 0.075;
         var filled = (scan.shown / 100) * segs;
 
         for (i = 0; i < segs; i++) {
             var s0 = (-Math.PI / 2) + i * per + gap / 2;
             var s1 = s0 + per - gap;
 
-            /* track */
-            scanArc(ctx, cx, cy, rMid, s0, s1, 2.6, 0.085);
+            ctx.beginPath();
+            ctx.arc(c, c, SCAN.RING, s0, s1, false);
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+            ctx.stroke();
 
             var fill = Math.min(1, Math.max(0, filled - i));
             if (fill > 0) {
-                var glowA = 0.30 + 0.35 * (0.5 + 0.5 * Math.sin(scan.pulse));
-                scanArc(ctx, cx, cy, rMid, s0, s0 + (s1 - s0) * fill, 5.4, glowA * 0.55);
-                scanArc(ctx, cx, cy, rMid, s0, s0 + (s1 - s0) * fill, 2.9, 0.97);
-            } else if (!scan.active) {
-                var pulseA = 0.10 + 0.10 * (0.5 + 0.5 * Math.sin(scan.pulse + i * 1.1));
-                scanArc(ctx, cx, cy, rMid, s0, s1, 2.6, pulseA);
-            }
-        }
-
-        /* ---- 4 orbital nodes ---- */
-        for (i = 0; i < 4; i++) {
-            var na = scan.orbit + (i / 4) * Math.PI * 2 - Math.PI / 2;
-            var nx = cx + Math.cos(na) * rNode;
-            var ny = cy + Math.sin(na) * rNode;
-            var passed = scan.active && scan.shown >= (i / 4) * 100;
-            var nA = passed ? 1 : 0.55;
-            var nR = passed ? 3.1 : 2.4;
-
-            if (passed) {
-                var g = ctx.createRadialGradient(nx, ny, 0, nx, ny, 13);
-                g.addColorStop(0, 'rgba(255,255,255,0.32)');
-                g.addColorStop(1, 'rgba(255,255,255,0)');
+                var breathe = 0.55 + 0.45 * Math.sin(scan.pulse + i * 0.7);
                 ctx.beginPath();
-                ctx.arc(nx, ny, 13, 0, Math.PI * 2);
-                ctx.fillStyle = g;
-                ctx.fill();
+                ctx.arc(c, c, SCAN.RING, s0, s0 + (s1 - s0) * fill, false);
+                ctx.lineWidth = 7;
+                ctx.strokeStyle = 'rgba(255,255,255,' + (0.13 * breathe).toFixed(3) + ')';
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(c, c, SCAN.RING, s0, s0 + (s1 - s0) * fill, false);
+                ctx.lineWidth = 3.2;
+                ctx.strokeStyle = 'rgba(255,255,255,0.97)';
+                ctx.stroke();
             }
-            ctx.beginPath();
-            ctx.arc(nx, ny, nR, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(255,255,255,' + nA.toFixed(2) + ')';
-            ctx.fill();
         }
 
-        /* ---- centre dotted 3D sphere ---- */
+        /* ---- 3D dotted sphere (22 rings, fixed tilt) ---- */
         var cosY = Math.cos(scan.yaw);
         var sinY = Math.sin(scan.yaw);
-        var cosX = Math.cos(scan.pitch);
-        var sinX = Math.sin(scan.pitch);
+        var cosX = Math.cos(SCAN.TILT);
+        var sinX = Math.sin(SCAN.TILT);
+        var D = scan.dots;
 
-        for (i = 0; i < scan.dots.length; i++) {
-            var d = scan.dots[i];
+        for (i = 0; i < D.length; i++) {
+            var d = D[i];
             var x1 = d.x * cosY + d.z * sinY;
             var z1 = -d.x * sinY + d.z * cosY;
             var y1 = d.y * cosX - z1 * sinX;
             var z2 = d.y * sinX + z1 * cosX;
-
-            var persp = 1 / (1 + z2 * 0.30);
-            var sx = cx + x1 * rSphere * persp;
-            var sy = cy + y1 * rSphere * persp;
             var depth = (z2 + 1) / 2;
-            var dotA = 0.10 + 0.90 * Math.pow(depth, 1.7);
-            var dotR = 0.55 + 1.45 * depth;
+            var persp = 1 / (1 + z2 * 0.28);
+            var px = c + x1 * SCAN.SPHERE * persp;
+            var py = c + y1 * SCAN.SPHERE * persp;
 
-            if (depth > 0.66) {
-                ctx.fillStyle = 'rgba(255,255,255,' + dotA.toFixed(3) + ')';
-            } else if (depth > 0.34) {
-                ctx.fillStyle = 'rgba(206,206,216,' + dotA.toFixed(3) + ')';
+            if (depth >= 0.5) {
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.arc(px, py, 1.9, 0, Math.PI * 2);
+                ctx.fill();
             } else {
-                ctx.fillStyle = 'rgba(72,72,78,' + (0.30 + 0.45 * depth).toFixed(3) + ')';
+                ctx.fillStyle = '#2A2A35';
+                ctx.beginPath();
+                ctx.arc(px, py, 0.8, 0, Math.PI * 2);
+                ctx.fill();
             }
-            ctx.beginPath();
-            ctx.arc(sx, sy, dotR, 0, Math.PI * 2);
-            ctx.fill();
         }
 
-        /* soft core glow so the number stays readable */
-        var halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, rSphere * 0.95);
-        halo.addColorStop(0, 'rgba(10,10,12,' + (0.55 + 0.08 * breathe).toFixed(2) + ')');
-        halo.addColorStop(1, 'rgba(10,10,12,0)');
-        ctx.beginPath();
-        ctx.arc(cx, cy, rSphere * 0.95, 0, Math.PI * 2);
-        ctx.fillStyle = halo;
-        ctx.fill();
+        /* ---- 4 orbital icon badges (28x28, radius 86, 90 degrees apart) ---- */
+        var kinds = ['cpu', 'ram', 'storage', 'gpu'];
+        for (i = 0; i < 4; i++) {
+            var a = scan.orbit + (i / 4) * Math.PI * 2 - Math.PI / 2;
+            var bx = c + Math.cos(a) * SCAN.ORBIT;
+            var by = c + Math.sin(a) * SCAN.ORBIT;
+            var half = SCAN.BADGE / 2;
+
+            roundPath(ctx, bx - half, by - half, SCAN.BADGE, SCAN.BADGE, 8);
+            ctx.fillStyle = '#141419';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            badgeIcon(ctx, kinds[i], bx, by);
+        }
     }
 
     function scannerTick() {
         if (!scan.canvas || state.view !== 'home') { return; }
 
-        /* cubic ease between idle (1x) and scanning (3x) */
         if (scan.speedT < 1) {
-            scan.speedT = Math.min(1, scan.speedT + 0.055);
+            scan.speedT = Math.min(1, scan.speedT + 0.05);
             var t = scan.speedT;
             var e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
             scan.speed = scan.speedFrom + (scan.speedTo - scan.speedFrom) * e;
         }
 
-        scan.pulse += 0.055;
+        scan.pulse += 0.06;
         if (scan.pulse > Math.PI * 2) { scan.pulse -= Math.PI * 2; }
 
-        scan.ring += 0.0094 * scan.speed;
-        if (scan.ring > Math.PI * 2) { scan.ring -= Math.PI * 2; }
-
-        scan.orbit += 0.0042 * scan.speed;
+        scan.orbit += SCAN.ORBIT_SPEED * scan.speed;
+        scan.yaw += SCAN.SPHERE_SPEED * scan.speed;
         if (scan.orbit > Math.PI * 2) { scan.orbit -= Math.PI * 2; }
-
-        scan.sweep += 0.05 * scan.speed;
-        if (scan.sweep > Math.PI * 2) { scan.sweep -= Math.PI * 2; }
-
-        scan.yaw += 0.0075 * scan.speed;
         if (scan.yaw > Math.PI * 2) { scan.yaw -= Math.PI * 2; }
-        scan.pitch = 0.30 + Math.sin(scan.pulse * 0.32) * 0.13;
 
         scan.shown += (scan.pct - scan.shown) * 0.10;
         if (Math.abs(scan.pct - scan.shown) < 0.2) { scan.shown = scan.pct; }
@@ -1365,7 +1441,9 @@
         scannerDraw();
 
         if (scan.active) {
+            var areas = Math.min(SCAN.SEGMENTS, Math.floor(scan.shown / 100 * SCAN.SEGMENTS + 0.0001));
             setText($('healthValue'), Math.round(scan.shown) + '%');
+            setText($('healthLabel'), t('scan.areas', areas));
         }
     }
 
@@ -1379,7 +1457,7 @@
         scan.pct = 0;
         scan.shown = 0;
         scan.speedFrom = scan.speed;
-        scan.speedTo = 3;
+        scan.speedTo = SCAN.FAST;
         scan.speedT = 0;
     }
 
@@ -1394,6 +1472,7 @@
         scan.speedT = 0;
         scan.pct = 0;
         setText($('healthValue'), Math.round(scan.value) + '%');
+        setText($('healthLabel'), scan.value >= 70 ? t('home.looksGood') : t('home.couldBeBetter'));
     }
 
     /* ==========================================================================
@@ -1856,6 +1935,15 @@
         setText($('boostLast'), b && b.lastRun ? new Date(Number(b.lastRun)).toTimeString().substring(0, 5) : '--');
         setText($('btnBoostToggle'), on ? t('boost.turnOff') : t('boost.turnOn'));
 
+        setText($('boostPrio'), on && b && b.prio ? t('boost.prioOn') : t('boost.prioOff'));
+        setText($('boostPlan'), b && b.plan ? b.plan : '--');
+        setText($('boostNagle'), on && b && b.nagle ? t('boost.lowLatency') : t('boost.offShort'));
+        setText($('boostTray'), on ? t('boost.trayOn') : t('boost.trayOff'));
+        var sw = $('boostSwitch');
+        if (sw) {
+            if (on) { addClass(sw, 'on'); } else { removeClass(sw, 'on'); }
+        }
+
         if (on) {
             dialSet('boostDial', Math.max(4, Math.min(100, ramFreePct)));
         } else {
@@ -1900,6 +1988,128 @@
         toast(t('boost.started'), false);
         setText($('boostStatus'), t('boost.started'));
         window.setTimeout(refreshBoost, 1200);
+    }
+
+    /* ------------------------------------------------------- driver updater */
+    var DRIVERS_FILE = TMP_DIR + '\\zyon-drivers.json';
+    var drv = { data: null, scanning: false, updating: false, asked: false };
+
+    function readDrivers() {
+        var text = readFile(DRIVERS_FILE);
+        if (!text) { return null; }
+        try { return JSON.parse(text); } catch (e) { return null; }
+    }
+
+    function clearConsole(id) {
+        var el = $(id);
+        if (el) { el.innerHTML = ''; }
+    }
+
+    function drvTag(status) {
+        if (status === 'critical') { return '<span class="tag bad">' + t('drv.tagCritical') + '</span>'; }
+        if (status === 'update') { return '<span class="tag warn">' + t('drv.tagUpdate') + '</span>'; }
+        return '<span class="tag ok">' + t('drv.tagOk') + '</span>';
+    }
+
+    function renderDrivers(data) {
+        var items = (data && data.items) || [];
+        var ok = 0, upd = 0, crit = 0;
+        var html = '';
+        var i;
+
+        for (i = 0; i < items.length; i++) {
+            var it = items[i];
+            var cls = it.status === 'critical' ? 'critical' : (it.status === 'update' ? 'update' : 'ok');
+            if (cls === 'critical') { crit++; } else if (cls === 'update') { upd++; } else { ok++; }
+
+            var meta = (it.vendor || '--') + ' · ' + (it.class || '--');
+            if (it.problem) { meta += ' · ' + t('drv.code', it.problem); }
+
+            html += '<div class="drv-row">' +
+                '<div class="drv-name"><b>' + esc(it.name || '--') + '</b><small>' + esc(meta) + '</small></div>' +
+                '<div class="drv-ver">' + esc(it.version || '--') + '</div>' +
+                '<div class="drv-ver">' + esc(it.latest || '--') + '</div>' +
+                '<div class="drv-tag">' + drvTag(cls) + '</div>' +
+                '</div>';
+        }
+
+        if (!html) {
+            html = '<div class="drv-row"><div class="drv-name"><b>' + t('drv.empty') + '</b>' +
+                '<small>' + t('drv.emptySub') + '</small></div></div>';
+        }
+
+        var host = $('drvRows');
+        if (host) { host.innerHTML = html; }
+        setText($('drvOk'), String(ok));
+        setText($('drvUpdate'), String(upd));
+        setText($('drvCritical'), String(crit));
+        if (data && data.time) {
+            setText($('drvStatus'), t('drv.lastScan', data.time.replace('T', ' ').substring(0, 16)));
+        }
+    }
+
+    function refreshDrivers(force) {
+        var data = readDrivers();
+        if (data) {
+            drv.data = data;
+            renderDrivers(data);
+            return;
+        }
+        if (force !== true && !drv.asked) {
+            drv.asked = true;
+            scanDrivers();
+        }
+    }
+
+    function scanDrivers() {
+        if (drv.scanning || run.active) { return; }
+        drv.scanning = true;
+        clearConsole('drvConsole');
+        setText($('drvStatus'), t('drv.scanning'));
+        runAction('scan', '', {
+            script: 'drivers.ps1',
+            bar: 'drvBar',
+            status: 'drvStatus',
+            log: 'drvConsole',
+            quiet: true,
+            patience: 240000,
+            noRefresh: true,
+            onDone: function (ok) {
+                drv.scanning = false;
+                if (!ok) { return; }
+                var data = readDrivers();
+                if (data) {
+                    drv.data = data;
+                    renderDrivers(data);
+                    toast(t('drv.scanDone', ((data.items || []).length)), false);
+                }
+            }
+        });
+    }
+
+    function updateDrivers() {
+        if (drv.updating || run.active) { return; }
+        askConfirm(t('drv.updateAll'), t('drv.confirm'), function () {
+            drv.updating = true;
+            clearConsole('drvConsole');
+            setText($('drvStatus'), t('drv.updating'));
+            runAction('update', '', {
+                script: 'drivers.ps1',
+                bar: 'drvBar',
+                status: 'drvStatus',
+                log: 'drvConsole',
+                quiet: true,
+                patience: 900000,
+                noRefresh: true,
+                onDone: function (ok, total) {
+                    drv.updating = false;
+                    pushHistory('drivers', '', 0, '', '');
+                    var data = readDrivers();
+                    if (data) { drv.data = data; renderDrivers(data); }
+                    toast(ok ? t('drv.done') : t('msg.error'), !ok);
+                }
+            });
+        });
     }
 
     /* ------------------------------------------------------------ benchmark */
@@ -2160,6 +2370,7 @@
         if (name === 'changed') { renderHistory(); }
         if (name === 'booster') { refreshBoost(); }
         if (name === 'diagnosis') { renderDiagnosis(state.stats); }
+        if (name === 'drivers') { refreshDrivers(); }
         if (name === 'cleanup') { renderCleanup(state.stats); }
     }
 
@@ -2361,6 +2572,9 @@
         /* booster */
         onClick($('btnBoostNow'), boostNow);
         onClick($('btnBoostToggle'), boosterToggle);
+        onClick($('boostSwitch'), boosterToggle);
+        onClick($('btnDrvScan'), function () { scanDrivers(); });
+        onClick($('btnDrvUpdate'), function () { updateDrivers(); });
 
         /* diagnosis */
         onClick($('btnAnalyze'), runScan);
@@ -2489,6 +2703,9 @@
         renderBench();
         loadBench();
         refreshBoost();
+
+        var drvBoot = readDrivers();
+        if (drvBoot) { drv.data = drvBoot; renderDrivers(drvBoot); }
 
         getStats(true);
         getLive();

@@ -23,7 +23,7 @@
 #include "payload.h"
 
 #define APP_TITLE    L"Zyon Optimizer"
-#define APP_VERSION  L"3.1.0"
+#define APP_VERSION  L"3.2.0"
 #define APP_CREATOR  L"Hammad"
 #define APP_EXE      L"ZyoonOptimizer.exe"
 #define APP_HTA      L"ZyoonOptimizer.hta"
@@ -607,6 +607,47 @@ static int run_setup(void)
 /* ==========================================================================
    APP MODE - notification area only
    ========================================================================== */
+/* tray tooltip follows the booster state written by lib/booster.ps1 */
+static void tray_refresh_tip(void)
+{
+    wchar_t dir[MAX_PATH];
+    wchar_t path[MAX_PATH];
+    wchar_t tip[128];
+    wchar_t *buf;
+    HANDLE file;
+    DWORD got = 0;
+
+    if (!GetTempPathW(MAX_PATH, dir)) { return; }
+    lstrcpyW(path, dir);
+    lstrcatW(path, L"zyon-booster.json");
+
+    buf = (wchar_t *)GlobalAlloc(GPTR, 4096 * sizeof(wchar_t));
+    if (!buf) { return; }
+
+    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                       NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        lstrcpyW(tip, L"Zyon Optimizer - booster OFF - free for everyone");
+    } else {
+        ReadFile(file, buf, 4000 * sizeof(wchar_t), &got, NULL);
+        CloseHandle(file);
+        if (wcsstr(buf, L"\"on\":true")) {
+            wchar_t *cycles = wcsstr(buf, L"\"cycles\":");
+            long n = 0;
+            if (cycles) { n = wcstol(cycles + 9, NULL, 10); }
+            wsprintfW(tip, L"Zyon Optimizer - booster ON - %ld boosts - free", n);
+        } else {
+            lstrcpyW(tip, L"Zyon Optimizer - booster OFF - free for everyone");
+        }
+    }
+    GlobalFree(buf);
+
+    if (lstrcmpW(tip, g_nid.szTip) != 0) {
+        lstrcpyW(g_nid.szTip, tip);
+        Shell_NotifyIconW(NIM_MODIFY, &g_nid);
+    }
+}
+
 static int hta_running(void)
 {
     DWORD code = 0;
@@ -767,6 +808,10 @@ static LRESULT CALLBACK tray_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_TIMER:
         hta_running();
+        {
+            static int ticks = 0;
+            if ((++ticks % 3) == 0) { tray_refresh_tip(); }
+        }
         return 0;
 
     case WM_CLOSE:

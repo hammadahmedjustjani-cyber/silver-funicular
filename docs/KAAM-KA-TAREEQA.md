@@ -1,4 +1,4 @@
-# Zyon Optimizer 3.1 — Kaam ka tareeqa (step by step)
+# Zyon Optimizer 3.2 — Kaam ka tareeqa (step by step)
 
 Yeh document bilkul shuru se aakhir tak batata hai ke **setup EXE kaise chalana
 hai**, app **kaise kaam karti hai**, aur andar **code kya karta hai**.
@@ -75,20 +75,39 @@ Install ke baad:
 ## 4. Har screen kya karta hai
 
 ### Home
-* **Scanner wheel (Home)** — `ui/app.js` ka `scanner` module, 300×300 canvas:
-  * halka grid + 4 crosshair marks background mein;
-  * **72-tick dashed HUD ring** jo 40 second mein poora chakkar ghoomta hai;
-  * **4 arc segments** (90° each, gap ke sath) — idle par dheere pulse karte hain,
-    scan ke doran 0→100 % ke hisaab se ek ke baad ek bhartay hain (glow ke sath);
-  * **4 orbital nodes** jo halke se ghoomte hain aur scan guzarne par bright ho
-    jate hain;
-  * **3D dotted particle sphere** — 306 dots latitude + longitude rings mein,
-    3D projection ke sath: aage wale dots bright white aur bade, peeche wale
-    `#444`; Y par musalsal ghoomta hai aur X par halka tilt oscillate karta hai;
-  * **Active state** (Analyze / Optimize / Clean / Boost): sphere 3× tez,
-    radial **radar sweep** beam, centre mein live % count-up — sab transitions
-    cubic-ease ke sath (idle ↔ active).
-  * Booster ke gauge par bhi (chhota) wheel animation chalti hai.
+* **Scanner (Home)** — `ui/app.js` ka `scanner` module, 260×260 canvas, values
+  **locked** (spec ke mutabiq):
+  * `#0A0A0E` background + 32px grid (3.5% white) + radial edge vignette;
+  * **22 rings** ka 3D dotted sphere (11 latitude + 11 longitude), X tilt
+    **0.42 rad** (fixed), aage ke dots `#FFFFFF` **1.9px**, peeche wale
+    `#2A2A35` **0.8px**;
+  * **4 rounded-square badges** 28×28 (`#141419`, 1px rgba(255,255,255,0.18))
+    86px orbit par — CPU, RAM, Storage, GPU icons canvas par draw hote hain;
+  * horni speed **locked**: orbit `0.012 rad/frame`, sphere Y `0.022 rad/frame`
+    (idle); analyze par cubic-ease se ~2.6× tez;
+  * **6-segment progress ring** radius 112px — Analyze par 0→100% sequential
+    white fill + glow;
+  * canvas ke neeche **bold % counter** aur "**X of 6 areas checked**" subtext;
+  * idle par caption health score dikhata hai.
+
+### Driver updater
+* **Scan** (`lib/drivers.ps1 -Action scan`): `Win32_PnPSignedDriver` se GPU,
+  chipset, audio, network, storage, USB drivers — version, vendor, date,
+  signature, aur `Win32_PnPEntity.ConfigManagerErrorCode` (asli error code).
+  Latest version Windows Update ke driver search (`Microsoft.Update.Session`,
+  `IsInstalled=0 AND Type='Driver'`) se match hota hai; warna `--`.
+* **Status**: error code → **Critical**, WU driver available → **Update
+  available**, warna **Up to date**.
+* **Update & verify all** (`-Action update`):
+  1. `Checkpoint-Computer` (restore point)
+  2. `pnputil /scan-devices`
+  3. WU driver packages: download + **silent install**
+  4. Verify: `oem*.inf` signatures (`Get-AuthenticodeSignature`), driver class
+     registry keys, device status codes
+  5. Fail hone par **auto-troubleshooter**: staging cache clear, INF
+     re-register (`pnputil /add-driver /install`), device disable/enable se
+     re-enumerate, retry — har step live console mein.
+* Koi third-party download nahi — sirf Windows ka apna driver servicing stack.
 * Neeche **What affects your health score**: 6 rows, har row par asli value aur
   **Fix** link.
 * **Optimize now** — confirmation ke baad cleanup + RAM + DNS + fixes ek sath

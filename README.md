@@ -2,7 +2,7 @@
   <img src="app/assets/logo.png" width="120" alt="Zyon Optimizer">
 </p>
 
-<h1 align="center">Zyon Optimizer 3.1 <sub><sup>(ZYOON Free Optimizer)</sup></sup></h1>
+<h1 align="center">Zyon Optimizer 3.2 <sub><sup>(ZYOON Free Optimizer)</sup></sup></h1>
 
 <p align="center">
   <img src="docs/preview-scanner.png" width="620" alt="Zyon Optimizer home scanner"><br>
@@ -62,25 +62,37 @@ Chhe screens: **Home** (health gauge + live meters), **Cleanup**,
    second leta hai (asli disk sizes parh raha hota hai).
 
 ### Kya kya karta hai?
+- **Driver updater** — naya rail tab: GPU, chipset, audio, network, storage aur
+  USB drivers ka **live scan** (asli version, vendor, date, signature, Windows
+  error code), counts (Up to date / Update available / Critical), aur ek hi
+  click **Update & verify all**: restore point → `pnputil /scan-devices` →
+  Windows Update se driver packages silently download + install → verify
+  (signatures, registry, device status code) → jo fail ho us par **auto
+  troubleshooter** (staging cache clear, INF re-register, device re-enumerate,
+  retry) — sab kuch live console mein log hota hai.
 - **Home** — futuristic **scanner wheel**: halka grid + crosshair background,
-  72-tick dashed HUD ring jo 40 second mein ek chakkar ghoomti hai, 4 arc
-  segments (idle par pulse, scan par 0→100% bharti hain), 4 orbital nodes jo
-  scan guzarne par chamakte hain, aur centre mein **3D dotted particle sphere**
-  (306 dots, lat/long rings, front bright + back dim, Y par ghoomta hua, X par
-  halka tilt). Analyze/Optimize dabate hi sphere **3x tez** ghoomta hai, radar
-  sweep chalti hai aur centre mein live % count hota hai; kaam khatam hone par
-  sab wapas slow ho jata hai. 6 health rows, *Optimize now*, live CPU / RAM / disk meters +
+  **locked** settings: 32px grid (3.5% white) + radial vignette, **22 rings**
+  ka 3D dotted sphere (tilt 0.42 rad, aage ke dots `#FFFFFF` 1.9px, peeche wale
+  `#2A2A35` 0.8px, orbit 0.012 aur sphere 0.022 rad/frame), **4 rounded-square
+  badges** (28×28, `#141419`, border rgba(255,255,255,0.18)) 86px orbit par —
+  CPU / RAM / Storage / GPU, aur **6-segment progress ring** 112px par.
+  Analyze dabate hi rotation smoothly tez, segments 0→100% bhartay hain aur
+  neeche **live % + "X of 6 areas checked"** chalta hai. 6 health rows, *Optimize now*, live CPU / RAM / disk meters +
   sparkline, CPU / RAM / GPU cards, 7-day history, aur *Creator: Hammad* card.
 - **Cleanup** — 9 tiles do groups mein: **System** (Cache, Temporary Files,
   Logs, Recycle Bin, Old Windows) aur **Games and apps** (Browser cache,
   Discord cache, Steam and Epic logs, Crash reports). Har tile par **asli size**
   (jab kuch na ho to *Nothing to clean*), tick box, aur neeche **Clean**
   button. Jo select hai uska total upar dikhta hai.
-- **Unlimited Booster** — **Boost now** button: RAM free karta hai, temp saaf
-  karta hai, DNS flush karta hai. Booster **on** karein to woh alag process
-  mein **background** chalta rehta hai — app band karne ke baad bhi (45 second
-  ka cycle, koi time limit nahi). Tray menu se bhi Boost now / Stop ho sakta
-  hai.
+- **Unlimited Booster** — toggle switch + **Boost now**. ON karte hi booster
+  alag process mein **hamesha** chalta hai (koi timer/expiry nahi): foreground
+  game/app ko **High CPU priority**, power plan **Ultimate Performance** par
+  lock, **Nagle off** (low latency), non-essential telemetry services band, RAM
+  purge + temp sweep + DNS flush har 45 second. Panel par live telemetry: RAM
+  freed, high priority status, power plan, low-latency, **uptime counter** aur
+  **tray badge**. App band karo to tray mein rehta hai aur tray tooltip
+  ("booster ON – N boosts") bhi update hota hai. Stop karne par power plan,
+  Nagle aur services **wapas** restore ho jate hain.
 - **Diagnosis** — PC grade (A–F), *Important / Heads up / Up to date* counts,
   PC strip (CPU, RAM, Windows disk), aur cards: Memory/disk/power,
   Windows/power, Graphics card, Network, Right now. Har issue par **Fix**
@@ -172,23 +184,36 @@ The BAT launcher elevates itself and opens the same interface; it has no tray
 icon (that is the installed build).
 
 ### Features
-- **Home** — futuristic **scanner wheel** (faint grid + crosshairs, a 72-tick
-  dashed HUD ring that takes 40 s per turn, four arc segments that pulse when
-  idle and fill 0→100 % during a scan, four orbital nodes that light up as the
-  scan passes, and a 306-dot **3D particle sphere** in the middle that rotates
-  on Y with a slight X tilt, bright front dots and dim #444 back dots). While
-  analysing the sphere spins 3× faster, a radar sweep crosses the grid and the
-  live % counts up; everything eases back when it is done), six health rows,
+- **Home** — **locked** radar + 3D sphere animation: 32 px grid (3.5 % white)
+  with a radial vignette, a **22-ring dotted sphere** (0.42 rad tilt, front dots
+  `#FFFFFF` @1.9 px, back dots `#2A2A35` @0.8 px), **4 rounded-square badges**
+  (28×28, `#141419`, 1 px rgba(255,255,255,0.18)) at 86 px orbit for CPU / RAM /
+  Storage / GPU, and a **6-segment progress ring** at 112 px. Idle speeds are
+  fixed at 0.012 rad/frame (orbit) and 0.022 rad/frame (sphere). While
+  analysing the rotation eases up, the arcs fill 0→100 % and a bold live % plus
+  "X of 6 areas checked" runs underneath. Six health rows,
   *Optimize now*, live CPU / RAM / disk meters + sparkline, hardware cards,
   7-day history and the *Creator: Hammad* card.
 - **Cleanup** — nine cards in two groups (System: cache, temp, logs, recycle
   bin, old Windows / Games and apps: browser cache, Discord, Steam+Epic logs,
   crash reports) with **real sizes**, tick boxes, live selected total and one
   **Clean** button.
-- **Unlimited Booster** — **Boost now** frees RAM, sweeps temp and flushes DNS.
-  Switch the booster on and it keeps working **in the background after the app
-  is closed** (45 s cycles, no time limit, separate process). Tray menu has
-  Boost now / Stop.
+- **Unlimited Booster** — toggle switch + **Boost now**. Once ON it never
+  expires (separate worker process): foreground app on **high CPU priority**,
+  power plan locked to **Ultimate Performance**, **Nagle disabled** (low
+  latency), non-essential telemetry services stopped, RAM purge + temp sweep +
+  DNS flush every 45 s. The panel shows live telemetry (RAM freed, priority
+  status, power plan, low latency, uptime counter, tray badge) and the tray
+  tooltip follows the booster state. Stopping restores power plan, Nagle and
+  services.
+- **Driver updater** — live scan of GPU, chipset, audio, network, storage and
+  USB drivers (real version, vendor, signature, Windows status code) with
+  Up to date / Update available / Critical counts, then **Update & verify all**:
+  restore point → \`pnputil /scan-devices\` → Windows Update driver packages
+  downloaded and installed silently → verification (signatures, registry,
+  device status) → automatic troubleshooter (clear staging cache, re-register
+  INF, re-enumerate device, retry) with a live console. It uses the Windows
+  driver servicing stack only — nothing from third-party sites.
 - **Diagnosis** — grade card (A–F), Important / Heads up / Up to date counts,
   PC strip, and cards for memory/disk/power, Windows/power, graphics card,
   network and *Right now*. Every issue has a reversible **Fix**; **Fix all**

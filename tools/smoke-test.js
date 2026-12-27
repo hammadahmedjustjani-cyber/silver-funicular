@@ -320,6 +320,22 @@ const LIVE_JSON = JSON.stringify({
     disks: [{ letter: 'C:', total: 500107862016, free: 180107862016, usedPct: 64 }]
 });
 
+const DRIVERS_JSON = JSON.stringify({
+    time: '2026-12-26T01:10:00',
+    wuOk: true,
+    items: [
+        { name: 'NVIDIA GeForce GTX 970', vendor: 'NVIDIA', class: 'Display',
+          version: '31.0.15.3623', date: '2024-06-05', signed: true,
+          problem: 0, latest: '32.0.15.6070', status: 'update' },
+        { name: 'Realtek High Definition Audio', vendor: 'Realtek', class: 'MEDIA',
+          version: '6.0.1.8186', date: '2023-03-01', signed: true,
+          problem: 0, latest: '', status: 'ok' },
+        { name: 'Intel USB 3.0 Host Controller', vendor: 'Intel', class: 'USB',
+          version: '5.0.4.43', date: '2021-01-01', signed: true,
+          problem: 28, latest: '', status: 'critical' }
+    ]
+});
+
 const BOOST_JSON = JSON.stringify({
     on: true, pid: 4321, startedAt: Date.now() - 125000, cycles: 7,
     freed: 734003200, lastRun: Date.now() - 15000,
@@ -347,6 +363,7 @@ const FILES = {
     'zyon-stats.json': STATS_JSON,
     'zyon-live.json': LIVE_JSON,
     'zyon-booster.json': BOOST_JSON,
+    'zyon-drivers.json': DRIVERS_JSON,
     'zyon-progress.txt': PROGRESS_TEXT
 };
 
@@ -541,6 +558,17 @@ function drive() {
                 (toggle ? toggle.innerText : 'no element') + ')');
         }
 
+        /* driver updater */
+        const drvRows = document.querySelectorAll('#drvRows .drv-row');
+        if (drvRows.length < 3) {
+            failures.push('driver rows missing (' + drvRows.length + ')');
+        }
+        const drvCrit = document.getElementById('drvCritical');
+        if (!drvCrit || drvCrit.innerText !== '1') {
+            failures.push('driver critical count wrong (' +
+                (drvCrit ? drvCrit.innerText : 'no element') + ')');
+        }
+
         /* every rail screen must be reachable */
         clickAll('.rail-item[data-view]');
         clickAll('[data-goto]');
@@ -603,6 +631,9 @@ function drive() {
                             if (!lang) { failures.push('about modal has no language switch'); }
                             if (lang) { lang.fire('click'); }
                             clickAll('#modalCancel');
+                            clickAll('#btnDrvScan');
+                            clickAll('#btnDrvUpdate');
+                            clickAll('#modalOk');
                             clickAll('#railCrown');
                             clickAll('#railSettings');
                             clickAll('#addGame');
@@ -622,6 +653,12 @@ function drive() {
 function report() {
     const psCalls = shellCalls.filter(c => c.indexOf('powershell') === 0);
     if (!psCalls.length) { failures.push('no PowerShell command was launched'); }
+    if (!psCalls.some(c => c.indexOf('drivers.ps1') >= 0)) {
+        failures.push('drivers.ps1 was never launched');
+    }
+    if (!psCalls.some(c => c.indexOf('booster.ps1') >= 0)) {
+        failures.push('booster.ps1 was never launched');
+    }
 
     if (failures.length) {
         console.error('  clicks            : ' + clicks.length);
