@@ -38,6 +38,7 @@ jobs:
 
       - name: Smoke test the sources
         shell: pwsh
+        timeout-minutes: 8
         run: |
           python -c "import sys; sys.path.insert(0,'.'); from zyoon import catalog; print('features:', len(catalog.FEATURES)); assert len(catalog.FEATURES) == 76"
           $out = (& python app.py --selftest 2>&1 | Out-String)
@@ -82,6 +83,7 @@ jobs:
 
       - name: Verify the binaries start
         shell: pwsh
+        timeout-minutes: 10
         run: |
           Get-ChildItem dist | Select-Object Name, Length
           # --selftest proves the bundle can serve the GUI and answer the API

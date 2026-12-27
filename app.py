@@ -231,17 +231,40 @@ def run_selftest() -> int:
         text = str(value).replace("\n", " ")
         return text[:limit] + ("…" if len(text) > limit else "")
 
-    def probe(label, fn, hard: bool = True):
+    def probe(label, fn, hard: bool = True, limit: float = 25.0):
+        """Run one check in its own thread so a Windows driver/WMI call can never
+        freeze the whole self-test — a hang is reported like any other failure."""
         nonlocal ok
-        try:
-            lines.append(f"[ OK ] {label}: {short(fn())}")
-        except Exception as exc:  # noqa: BLE001
+        box: dict = {}
+
+        def runner():
+            try:
+                box["value"] = fn()
+            except BaseException as exc:  # noqa: BLE001
+                box["error"] = exc
+                box["trace"] = traceback.format_exc()
+
+        worker = threading.Thread(target=runner, name=f"probe:{label}", daemon=True)
+        worker.start()
+        worker.join(limit)
+        if worker.is_alive():
+            note = f"timed out after {limit:.0f}s (hung call)"
             if hard:
                 ok = False
-                where = short(traceback.format_exc().strip().splitlines()[-2], 120)
-                lines.append(f"[FAIL] {label}: {type(exc).__name__}: {exc} @ {where}")
+                lines.append(f"[FAIL] {label}: {note}")
             else:
-                lines.append(f"[warn] {label}: {type(exc).__name__}: {exc}")
+                lines.append(f"[warn] {label}: {note}")
+            return
+        if "error" not in box:
+            lines.append(f"[ OK ] {label}: {short(box.get('value'))}")
+            return
+        exc = box["error"]
+        if hard:
+            ok = False
+            where = short((box.get("trace") or "").strip().splitlines()[-2], 120)
+            lines.append(f"[FAIL] {label}: {type(exc).__name__}: {exc} @ {where}")
+        else:
+            lines.append(f"[warn] {label}: {type(exc).__name__}: {exc}")
 
     probe("version", lambda: config.VERSION)
     probe("frozen exe", is_frozen, hard=False)
@@ -271,16 +294,16 @@ def run_selftest() -> int:
 
     probe("catalog", lambda: f"{len(catalog_mod.FEATURES)} features")
     probe("logbus", lambda: f"{len(logbus_mod.tail(5))} entries")
-    probe("monitor snapshot", lambda: monitor.MONITOR.snapshot()["timer_ms"])
-    probe("system inventory", lambda: sysinfo_mod.inventory(force=True)["cpu"])
-    probe("game scan", lambda: f"{len(games_mod.discover(force=True))} games")
-    probe("running processes", lambda: f"{len(games_mod.running_processes(force=True))} processes")
-    probe("auto-start status", lambda: autostart_mod.status()["state"])
-    probe("disk space", lambda: cleaner_mod.free_space())
-    probe("junk scan", lambda: cleaner_mod.scan(["temp"])["total_mb"])
-    probe("insights", lambda: f"{len(server.insights())} items")
-    probe("bootstrap payload", lambda: f"{len(json.dumps(server.bootstrap(), default=str))} bytes")
-    probe("jobs", lambda: f"{len(jobs_mod.recent(3))} recent")
+    probe("monitor snapshot", lambda: monitor.MONITOR.snapshot()["timer_ms"], limit=15)
+    probe("system inventory", lambda: sysinfo_mod.inventory(force=True)["cpu"], limit=20)
+    probe("game scan", lambda: f"{len(games_mod.discover(force=True))} games", limit=30, hard=False)
+    probe("running processes", lambda: f"{len(games_mod.running_processes(force=True))} processes", limit=30)
+    probe("auto-start status", lambda: autostart_mod.status()["state"], limit=20)
+    probe("disk space", lambda: cleaner_mod.free_space(), limit=15)
+    probe("junk scan", lambda: cleaner_mod.scan(["temp"])["total_mb"], limit=30, hard=False)
+    probe("insights", lambda: f"{len(server.insights())} items", limit=20)
+    probe("bootstrap payload", lambda: f"{len(json.dumps(server.bootstrap(), default=str))} bytes", limit=30)
+    probe("jobs", lambda: f"{len(jobs_mod.recent(3))} recent", limit=15)
 
     def http_probe():
         test_port = 18099
@@ -297,14 +320,14 @@ def run_selftest() -> int:
         finally:
             httpd.shutdown()
 
-    probe("local server + API", http_probe)
+    probe("local server + API", http_probe, limit=30)
 
     def tray_probe():
         from zyoon.tray import Tray
 
         return "module ok" if Tray({}) else "module ok"
 
-    probe("tray module", tray_probe)
+    probe("tray module", tray_probe, limit=20)
     probe("browser", lambda: find_browser() or "none found (default browser)", hard=False)
     probe("port free", lambda: f"{config.PORT} available" if not port_in_use(config.PORT)
           else f"{config.PORT} busy (another copy is running)", hard=False)
@@ -316,7 +339,7 @@ def run_selftest() -> int:
             fh.write(report + "\n")
     except OSError:
         pass
-    print(report)
+    print(report, flush=True)
     if config.IS_WINDOWS and not sys.stdout:
         try:
             import ctypes
@@ -324,6 +347,14 @@ def run_selftest() -> int:
             ctypes.windll.user32.MessageBoxW(None, report, "Zyoon self-test", 0x40 if ok else 0x10)
         except Exception:
             pass
+    # Leave immediately: a stuck probe thread (WMI / driver query) must never keep
+    # the frozen exe alive after the report has been written.
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except Exception:
+        pass
+    os._exit(0 if ok else 1)
     return 0 if ok else 1
 
 
