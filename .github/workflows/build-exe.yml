@@ -38,18 +38,22 @@ jobs:
 
       - name: Smoke test the sources
         shell: pwsh
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: |
           python -c "import sys; sys.path.insert(0,'.'); from zyoon import catalog; print('features:', len(catalog.FEATURES)); assert len(catalog.FEATURES) == 76"
-          $out = (& python app.py --selftest 2>&1 | Out-String)
-          $code = $LASTEXITCODE
-          Write-Output $out
-          $flat = ($out -split "`r?`n") -join " | "
+          . ./tools/run-selftest.ps1
+          $code = 0
+          try {
+            $code = (Invoke-SelfTest -Exe "python" -Arguments @("app.py","--selftest") -Seconds 240)
+          } catch {
+            Write-Output "::error title=selftest-harness::$_"
+            $code = 99
+          }
           if ($code -ne 0) {
-            Write-Output "::error title=selftest-exit-$code::$flat"
+            Write-Output "::error title=selftest-exit-$code::self-test did not pass (see the annotated log lines)"
             exit 1
           }
-          Write-Output "::notice title=selftest-passed::$flat"
+          Write-Output "::notice title=selftest-passed::self-test passed on the Windows runner"
 
       - name: Build Zyoon.exe (windowed)
         shell: pwsh
@@ -87,15 +91,11 @@ jobs:
         run: |
           Get-ChildItem dist | Select-Object Name, Length
           # --selftest proves the bundle can serve the GUI and answer the API
-          $out = (& "dist\Zyoon-debug.exe" --selftest 2>&1 | Out-String)
-          $code = $LASTEXITCODE
-          Write-Output $out
-          $flat = ($out -split "`r?`n") -join " | "
+          . ./tools/run-selftest.ps1
+          $code = (Invoke-SelfTest -Exe "dist\Zyoon-debug.exe" -Arguments @("--selftest") -Seconds 300)
           if ($code -ne 0) {
-            Write-Output "::error title=exe-selftest-$code::$flat"
-            throw "self-test failed inside the packaged exe"
+            throw "self-test failed inside the packaged exe (exit $code)"
           }
-          Write-Output "::notice title=exe-selftest-passed::$flat"
 
       - name: Package sources
         shell: pwsh

@@ -226,6 +226,24 @@ def run_selftest() -> int:
 
     lines: list[str] = []
     ok = True
+    live_path = os.path.join(config.LOG_DIR, "selftest.txt")
+
+    try:
+        with open(live_path, "w", encoding="utf-8") as fh:
+            fh.write(f"Zyoon Optimizer {config.VERSION} self-test\n{'=' * 42}\n")
+    except OSError:
+        pass
+
+    def emit(line: str) -> None:
+        """Record a line and flush it to disk right away: if a Windows call freezes
+        the machine we still know exactly which check was running."""
+        lines.append(line)
+        try:
+            with open(live_path, "a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+                fh.flush()
+        except OSError:
+            pass
 
     def short(value, limit: int = 90) -> str:
         text = str(value).replace("\n", " ")
@@ -251,20 +269,20 @@ def run_selftest() -> int:
             note = f"timed out after {limit:.0f}s (hung call)"
             if hard:
                 ok = False
-                lines.append(f"[FAIL] {label}: {note}")
+                emit(f"[FAIL] {label}: {note}")
             else:
-                lines.append(f"[warn] {label}: {note}")
+                emit(f"[warn] {label}: {note}")
             return
         if "error" not in box:
-            lines.append(f"[ OK ] {label}: {short(box.get('value'))}")
+            emit(f"[ OK ] {label}: {short(box.get('value'))}")
             return
         exc = box["error"]
         if hard:
             ok = False
             where = short((box.get("trace") or "").strip().splitlines()[-2], 120)
-            lines.append(f"[FAIL] {label}: {type(exc).__name__}: {exc} @ {where}")
+            emit(f"[FAIL] {label}: {type(exc).__name__}: {exc} @ {where}")
         else:
-            lines.append(f"[warn] {label}: {type(exc).__name__}: {exc}")
+            emit(f"[warn] {label}: {type(exc).__name__}: {exc}")
 
     probe("version", lambda: config.VERSION)
     probe("frozen exe", is_frozen, hard=False)
@@ -335,7 +353,7 @@ def run_selftest() -> int:
     header = f"Zyoon Optimizer {config.VERSION} self-test"
     report = "\n".join([header, "=" * 42] + lines + ["", "RESULT: " + ("PASS" if ok else "FAIL")])
     try:
-        with open(os.path.join(config.LOG_DIR, "selftest.txt"), "w", encoding="utf-8") as fh:
+        with open(live_path, "w", encoding="utf-8") as fh:
             fh.write(report + "\n")
     except OSError:
         pass
