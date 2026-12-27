@@ -97,6 +97,41 @@ jobs:
             throw "self-test failed inside the packaged exe (exit $code)"
           }
 
+      - name: Prove Zyoon.exe serves the GUI
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          # The real windowed exe must come up on its own, answer the API and hand the
+          # window to a browser. This is the "double-click and nothing happens" guard.
+          $port = 8123
+          $proc = Start-Process -FilePath "dist\Zyoon.exe" `
+            -ArgumentList @("--port", "$port", "--no-browser", "--no-tray") -PassThru
+          $ok = $false
+          $detail = "no answer"
+          for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 2
+            try {
+              $res = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/bootstrap" -TimeoutSec 5 -UseBasicParsing
+              $json = $res.Content | ConvertFrom-Json
+              $count = ($json.sections | ForEach-Object { $_.features.Count } | Measure-Object -Sum).Sum
+              $detail = "HTTP $($res.StatusCode) · $count features · ui $($json.app.version)"
+              if ($res.StatusCode -eq 200 -and $count -eq 76) { $ok = $true }
+              break
+            } catch {
+              $detail = "$($_.Exception.Message)"
+            }
+          }
+          try { Get-Process -Id $proc.Id -ErrorAction Stop | Stop-Process -Force } catch { }
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA "Zyoon\logs") -ErrorAction SilentlyContinue |
+            Select-Object Name, Length | Format-Table | Out-String | Write-Output
+          $startup = Join-Path $env:LOCALAPPDATA "Zyoon\logs\startup.log"
+          if (Test-Path $startup) { Get-Content $startup -Tail 40 | Write-Output }
+          if (-not $ok) {
+            Write-Output "::error title=exe-gui::Zyoon.exe did not serve the GUI ($detail)"
+            throw "the packaged exe did not come up"
+          }
+          Write-Output "::notice title=exe-gui::Zyoon.exe came up: $detail"
+
       - name: Package sources
         shell: pwsh
         run: |

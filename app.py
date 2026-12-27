@@ -124,6 +124,24 @@ def open_ui_window(announce_failure: bool = False) -> bool:
 # ────────────────────────────────────────────────────────────────────────────
 # elevation — must pass the *exe* its own flags, never a script path
 # ────────────────────────────────────────────────────────────────────────────
+def elevation_target() -> tuple[str, str, str]:
+    """The exact (exe, params, workdir) the UAC prompt will launch.
+
+    Inside the one-file exe the script is a throw-away file in %TEMP%\_MEI…, so we
+    must re-run the exe itself with nothing but flags — passing the temp script path
+    makes the elevated copy die inside argparse, which is what used to happen.
+    """
+    flags = [a for a in sys.argv[1:] if a not in ("--elevated", "--selftest")]
+    exe = sys.executable
+    if is_frozen():
+        params = subprocess.list2cmdline(flags)
+        workdir = os.path.dirname(os.path.abspath(exe))
+    else:
+        params = subprocess.list2cmdline([os.path.abspath(__file__)] + flags)
+        workdir = config.ROOT
+    return exe, params, workdir
+
+
 def ensure_admin() -> str:
     """Returns 'already' | 'spawned' | 'declined' | 'failed'."""
     if not config.IS_WINDOWS or config.is_admin():
@@ -133,15 +151,7 @@ def ensure_admin() -> str:
     try:
         import ctypes
 
-        flags = [a for a in sys.argv[1:] if a != "--elevated"]
-        if is_frozen():
-            exe = sys.executable
-            params = subprocess.list2cmdline(flags)
-            workdir = os.path.dirname(os.path.abspath(exe))
-        else:
-            exe = sys.executable
-            params = subprocess.list2cmdline([os.path.abspath(__file__)] + flags)
-            workdir = config.ROOT
+        exe, params, workdir = elevation_target()
         os.environ["ZYOON_ELEVATED"] = "1"
         stage("elevate-request", f"{exe} {params}")
         ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, workdir, 1)
@@ -358,6 +368,14 @@ def run_selftest() -> int:
         return "module ok" if Tray({}) else "module ok"
 
     probe("tray module", tray_probe, limit=10)
+    def elevation_probe():
+        exe, params, workdir = elevation_target()
+        if is_frozen():
+            assert ".py" not in params.lower(), f"elevated copy would re-run a script: {params}"
+            assert os.path.normcase(exe).endswith("zyoon.exe"), f"unexpected launcher: {exe}"
+        return f"{os.path.basename(exe)} {params or '(no flags)'}".strip()
+
+    probe("elevation command", elevation_probe, hard=is_frozen(), limit=10)
     probe("browser", lambda: find_browser() or "none found (default browser)", hard=False)
     probe("port free", lambda: f"{config.PORT} available" if not port_in_use(config.PORT)
           else f"{config.PORT} busy (another copy is running)", hard=False)
