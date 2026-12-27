@@ -282,11 +282,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def _file(self, rel: str):
+        rel = (rel or "index.html").lstrip("/") or "index.html"
         root = ui_root()
-        safe = os.path.normpath(os.path.join(root, rel.lstrip("/")))
+        safe = os.path.normpath(os.path.join(root, rel))
         if not safe.startswith(os.path.abspath(root)):
             return self._text("forbidden", code=403)
         if not os.path.isfile(safe):
+            if self._embedded(rel):
+                return None
             if rel in ("index.html", "", "/"):
                 # the window must never be a blank page with the word "not found"
                 return self._text(missing_ui_page(), "text/html; charset=utf-8")
@@ -304,6 +307,35 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(raw)
+
+    def _embedded(self, rel: str):
+        """Serve the GUI from the copy baked into the package (ui_embedded.py).
+
+        A one-file build that failed to unpack `zyoon/ui` used to leave the user with
+        a blank window; the embedded copy always works, with or without files on disk.
+        """
+        try:
+            from . import ui_embedded
+        except Exception:  # noqa: BLE001
+            return None
+        raw = ui_embedded.get(rel)
+        if raw is None:
+            return None
+        ctype = mimetypes.guess_type(rel)[0] or "application/octet-stream"
+        if rel.endswith(".js"):
+            ctype = "application/javascript; charset=utf-8"
+        elif rel.endswith(".css"):
+            ctype = "text/css; charset=utf-8"
+        elif rel.endswith(".html"):
+            ctype = "text/html; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(raw)
+        return True
 
     def _body(self) -> dict:
         try:

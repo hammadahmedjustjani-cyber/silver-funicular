@@ -55,6 +55,18 @@ jobs:
           }
           Write-Output "::notice title=selftest-passed::self-test passed on the Windows runner"
 
+      - name: Check the embedded GUI is up to date
+        shell: pwsh
+        run: |
+          # zyoon/ui_embedded.py is the copy the exe can always serve. If someone edits
+          # zyoon/ui without regenerating it, the packaged window would show an old GUI.
+          python tools/embed_ui.py
+          git diff --exit-code -- zyoon/ui_embedded.py
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output "::error title=stale-embedded-ui::run 'python tools/embed_ui.py' and commit zyoon/ui_embedded.py"
+            exit 1
+          }
+
       - name: Build Zyoon.exe (windowed)
         shell: pwsh
         run: |
@@ -67,7 +79,7 @@ jobs:
             --hidden-import zyoon.tools --hidden-import zyoon.jobs `
             --hidden-import zyoon.actions --hidden-import zyoon.server `
             --hidden-import zyoon.monitor --hidden-import zyoon.catalog `
-            --hidden-import winreg `
+            --hidden-import winreg --hidden-import zyoon.ui_embedded `
             app.py
 
       - name: Build Zyoon-debug.exe (console)
@@ -82,7 +94,7 @@ jobs:
             --hidden-import zyoon.tools --hidden-import zyoon.jobs `
             --hidden-import zyoon.actions --hidden-import zyoon.server `
             --hidden-import zyoon.monitor --hidden-import zyoon.catalog `
-            --hidden-import winreg `
+            --hidden-import winreg --hidden-import zyoon.ui_embedded `
             app.py
 
       - name: Inspect what ended up inside both one-file bundles
@@ -143,7 +155,7 @@ jobs:
             --hidden-import zyoon.tools --hidden-import zyoon.jobs `
             --hidden-import zyoon.actions --hidden-import zyoon.server `
             --hidden-import zyoon.monitor --hidden-import zyoon.catalog `
-            --hidden-import winreg `
+            --hidden-import winreg --hidden-import zyoon.ui_embedded `
             app.py
           Copy-Item "Check Zyoon.bat" "dist_folder\Zyoon\" -Force
           Compress-Archive -Path "dist_folder\Zyoon" -DestinationPath "dist\Zyoon-3.0.4-folder.zip" -Force
@@ -239,7 +251,7 @@ jobs:
                 if ($_.Exception.Response) { $optCode = [int]$_.Exception.Response.StatusCode } else { $optCode = -1 }
               }
               $detail = "HTTP $($res.StatusCode) · $count features · ui $($json.app.version) · ping $($ping.StatusCode) · HEAD $($head.StatusCode) · OPTIONS $optCode · page $($page.Content.Length) bytes"
-              if ($res.StatusCode -eq 200 -and $count -eq 76 -and $head.StatusCode -eq 200 -and $optCode -ne 501 -and $pageOk) { $ok = $true }
+              if ($res.StatusCode -eq 200 -and $count -eq 76 -and $head.StatusCode -eq 200 -and $optCode -ne 501 -and $pageOk -and $page.Content.Length -gt 6000) { $ok = $true }
               break
             } catch {
               $detail = "$($_.Exception.Message)"

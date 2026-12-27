@@ -599,16 +599,28 @@ def run_selftest() -> int:
 
     def page_probe():
         """The window loads "/" — if only the API works the user sees a blank page."""
+        import urllib.request
+
         test_port = 18097
         httpd = server.serve(test_port)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
-            code, body = http_get(f"http://127.0.0.1:{test_port}/")
-            assert code == 200, f"HTTP {code}"
-            low = body.lower()
-            assert "zyoon" in low, "the served page does not mention Zyoon"
-            assert "not found" not in low, "the server answered 'not found' for the GUI page"
-            return f"HTTP {code} · {len(body)} bytes of HTML from {os.path.basename(server.ui_root())}"
+            def fetch(path):
+                with opener.open(f"http://127.0.0.1:{test_port}{path}", timeout=8) as res:
+                    return res.status, res.read()
+
+            code, page = fetch("/")
+            cc, css = fetch("/app.css")
+            jc, js = fetch("/app.js")
+            text = page.decode("utf-8", "replace").lower()
+            assert code == cc == jc == 200, f"HTTP {code}/{cc}/{jc}"
+            assert "zyoon" in text, "the served page does not mention Zyoon"
+            assert "gui files not found" not in text, "the window would show the fallback page"
+            assert len(page) > 6000, f"page is only {len(page)} bytes"
+            assert len(css) > 5000 and len(js) > 20000, f"css {len(css)} js {len(js)}"
+            return (f"page {len(page)} B · css {len(css)} B · js {len(js)} B "
+                    f"from {os.path.basename(server.ui_root())}")
         finally:
             httpd.shutdown()
             httpd.server_close()
