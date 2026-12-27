@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import os
+import sys
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,7 +26,7 @@ FILES = ["index.html", "app.css", "app.js",
          "assets/zyoon.svg", "assets/zyoon.ico", "assets/zyoon.png"]
 
 
-def main() -> int:
+def build() -> str:
     entries = {}
     for rel in FILES:
         path = os.path.join(UI, rel)
@@ -64,8 +65,34 @@ def main() -> int:
               '    except (ValueError, zlib.error):',
               '        return None',
               '']
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    text = build()
+    if "--check" in argv:
+        current = ""
+        if os.path.isfile(OUT):
+            with open(OUT, encoding="utf-8", newline="") as fh:
+                current = fh.read()
+        if current.replace("\r\n", "\n") == text:
+            print("embedded UI is up to date")
+            return 0
+        # show where it drifted so the fix is obvious in CI
+        a, b = current.replace("\r\n", "\n").split("\n"), text.split("\n")
+        for i in range(max(len(a), len(b))):
+            left = a[i] if i < len(a) else "<missing>"
+            right = b[i] if i < len(b) else "<missing>"
+            if left != right:
+                print(f"first difference at line {i + 1}:")
+                print(f"  committed: {left[:160]}")
+                print(f"  generated: {right[:160]}")
+                break
+        print("run this and commit the result: python tools/embed_ui.py")
+        return 1
     with open(OUT, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write("\n".join(lines))
+        fh.write(text + "\n")
     print(f"wrote {OUT} ({os.path.getsize(OUT)} bytes)")
     return 0
 

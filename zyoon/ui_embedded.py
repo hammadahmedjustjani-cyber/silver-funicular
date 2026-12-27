@@ -28,3 +28,4 @@ def get(rel: str) -> bytes | None:
         return zlib.decompress(base64.b64decode(blob))
     except (ValueError, zlib.error):
         return None
+

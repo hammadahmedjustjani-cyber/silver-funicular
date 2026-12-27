@@ -60,10 +60,11 @@ jobs:
         run: |
           # zyoon/ui_embedded.py is the copy the exe can always serve. If someone edits
           # zyoon/ui without regenerating it, the packaged window would show an old GUI.
-          python tools/embed_ui.py
-          git diff --exit-code -- zyoon/ui_embedded.py
+          $out = (& python tools/embed_ui.py --check 2>&1 | Out-String)
+          Write-Output $out
           if ($LASTEXITCODE -ne 0) {
-            Write-Output "::error title=stale-embedded-ui::run 'python tools/embed_ui.py' and commit zyoon/ui_embedded.py"
+            $flat = (($out -split "`r?`n") | Where-Object { $_.Trim() -ne "" }) -join " | "
+            Write-Output "::error title=stale-embedded-ui::$flat"
             exit 1
           }
 
