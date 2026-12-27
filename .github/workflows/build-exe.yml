@@ -85,6 +85,17 @@ jobs:
             --hidden-import winreg `
             app.py
 
+      - name: Inspect what ended up inside both one-file bundles
+        shell: pwsh
+        run: |
+          foreach ($exe in @("dist\Zyoon.exe", "dist\Zyoon-debug.exe")) {
+            $lines = (& pyi-archive_viewer -l $exe 2>&1 | Out-String)
+            $ui = ($lines -split "`r?`n") | Where-Object { $_ -match "zyoon[\\/]ui" } | Select-Object -First 12
+            Write-Output "::notice title=bundle-$(Split-Path $exe -Leaf)::$($ui -join ' | ')"
+            $count = ($lines -split "`r?`n").Count
+            Write-Output "::notice title=bundle-lines-$(Split-Path $exe -Leaf)::archive lines $count"
+          }
+
       - name: Windowed exe writes its report and exits (no console at all)
         shell: pwsh
         timeout-minutes: 6
