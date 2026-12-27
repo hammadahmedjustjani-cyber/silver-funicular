@@ -1,0 +1,421 @@
+"""The local HTTP server that feeds the Zyoon GUI (stdlib only)."""
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from . import (autostart, catalog, cleaner, config, engine, games, jobs, logbus,
+               monitor, store, sysinfo, tools, winapi)
+from .actions import DNS_PROFILES
+
+STORE = store.STORE
+UI = config.UI_DIR
+
+
+def _changes(f: dict) -> list[str]:
+    out = []
+    for step in f.get("steps") or []:
+        if step.get("k") == "reg":
+            val = step.get("value")
+            if isinstance(val, str):
+                val = f'"{val}"'
+            out.append(f'{step["hive"]}\\{step["path"]}  ·  {step["name"]} = {val}')
+        elif step.get("k") == "cmd":
+            out.append(str(step.get("cmd"))[:200])
+        elif step.get("k") == "svc":
+            out.append(f'service {step["name"]} → {step.get("start") or step.get("action")}')
+    return out
+
+
+def feature_view(f: dict) -> dict:
+    data = STORE.data
+    applied = f["id"] in data["applied"]
+    view = {
+        "id": f["id"], "num": f["num"], "section": f["section"], "title": f["title"],
+        "desc": f["desc"], "why": f.get("why", ""), "kind": f["kind"], "risk": f.get("risk", "low"),
+        "restart": bool(f.get("restart")), "impact": f.get("impact", "Medium"),
+        "danger": bool(f.get("danger")), "quick": bool(f.get("quick")),
+        "tags": f.get("tags", []), "applied": applied,
+        "applied_ts": data["applied"].get(f["id"], {}).get("ts"),
+        "last_run": data["last_run"].get(f["id"]),
+        "changes": _changes(f), "action": f.get("action"),
+        "default_action": f.get("default_action"), "depth": f.get("depth"),
+        "setting": f.get("setting"),
+        "setting_on": bool(data["settings"].get(f["setting"])) if f.get("setting") else False,
+    }
+    if f["id"] == "safe_whitelist":
+        view["whitelist"] = data["settings"].get("whitelist", [])
+    return view
+
+
+def bootstrap() -> dict:
+    snap = monitor.MONITOR.snapshot()
+    sections = []
+    grouped = catalog.by_section()
+    for sec in catalog.SECTIONS:
+        rows = [feature_view(f) for f in grouped.get(sec["id"], [])]
+        sections.append({**sec, "features": rows,
+                         "applied": sum(1 for r in rows if r["applied"] or r["setting_on"])})
+    return {
+        "app": {"name": config.APP_NAME, "version": config.VERSION, "build": config.BUILD},
+        "system": sysinfo.inventory(),
+        "mode": config.runtime_mode(),
+        "sections": sections,
+        "metrics": snap,
+        "state": {
+            "applied_count": len(STORE.data["applied"]),
+            "settings": STORE.data["settings"],
+            "stats": STORE.data["stats"],
+            "restore_points": STORE.data["restore_points"],
+        },
+        "autostart": autostart.status(),
+        "games": games.discover()[:30],
+        "dns_profiles": [{"id": k, "name": v[0], "servers": v[1]} for k, v in DNS_PROFILES.items()]
+                       + [{"id": "dhcp", "name": "Automatic (DHCP)", "servers": []}],
+        "disk": cleaner.free_space(),
+        "logs": logbus.tail(40),
+        "jobs": jobs.recent(5),
+        "insights": insights(),
+        "cleaner": None,
+    }
+
+
+def insights() -> list[dict]:
+    out = []
+    settings = STORE.settings
+    disk = cleaner.free_space()
+    if not STORE.data["applied"]:
+        out.append({"level": "info", "title": "First run — start with the core four",
+                    "text": "Core unparking, HAGS, Ultimate Performance and MMCSS give the biggest "
+                            "single jump. Zyoon creates a restore point first.",
+                    "action": "apply_core"})
+    if not settings.get("autostart"):
+        out.append({"level": "info", "title": "Zyoon is not starting with Windows",
+                    "text": "Register the silent scheduled task so the guards run from boot with no UAC prompt.",
+                    "action": "autostart"})
+    if not settings.get("ram_guard"):
+        out.append({"level": "warn", "title": "RAM guard is off",
+                    "text": "Memory is never trimmed, so standby memory can starve a game.",
+                    "action": "enable_ram_guard"})
+    if disk.get("free_gb", 100) < 25:
+        out.append({"level": "warn", "title": "C: drive is getting full",
+                    "text": f"Only {disk.get('free_gb')} GB free. Cleaner can usually recover "
+                            f"8–20 GB without touching your files.",
+                    "action": "cleaner"})
+    if not settings.get("restore_point_made"):
+        out.append({"level": "warn", "title": "No restore point yet",
+                    "text": "Create a System Restore point before applying tweaks — it takes 20 s.",
+                    "action": "restore_point"})
+    if not winapi.TIMER.active and not settings.get("timer_lock"):
+        out.append({"level": "info", "title": "System timer is at Windows default (15.6 ms)",
+                    "text": "A 0.5 ms timer removes frame-pacing jitter in competitive titles.",
+                    "action": "timer"})
+    return out[:5]
+
+
+# ────────────────────────────────────────────────────────────────────────────
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Zyoon/" + config.VERSION
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):  # keep the console clean
+        pass
+
+    # ── helpers ─────────────────────────────────────────────────────────
+    def _json(self, payload: dict, code: int = 200):
+        body = json.dumps(payload, default=str).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _text(self, body: str, ctype="text/plain; charset=utf-8", code: int = 200):
+        raw = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _file(self, rel: str):
+        safe = os.path.normpath(os.path.join(UI, rel.lstrip("/")))
+        if not safe.startswith(os.path.abspath(UI)) and not safe.startswith(UI):
+            return self._text("forbidden", code=403)
+        if not os.path.isfile(safe):
+            return self._text("not found", code=404)
+        ctype = mimetypes.guess_type(safe)[0] or "application/octet-stream"
+        if safe.endswith(".js"):
+            ctype = "application/javascript; charset=utf-8"
+        if safe.endswith(".css"):
+            ctype = "text/css; charset=utf-8"
+        with open(safe, "rb") as fh:
+            raw = fh.read()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _body(self) -> dict:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if not length:
+                return {}
+            return json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, OSError):
+            return {}
+
+    # ── routes ──────────────────────────────────────────────────────────
+    def do_GET(self):
+        url = urlparse(self.path)
+        path, qs = url.path, parse_qs(url.query)
+        try:
+            if path in ("/", "/index.html"):
+                return self._file("index.html")
+            if path.startswith("/api/"):
+                return self._api_get(path, qs)
+            return self._file(path)
+        except Exception as exc:
+            logbus.error(f"GET {path} failed: {exc}", "server")
+            return self._json({"ok": False, "error": str(exc)}, 500)
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        payload = self._body()
+        try:
+            return self._api_post(url.path, payload)
+        except Exception as exc:
+            logbus.error(f"POST {url.path} failed: {exc}", "server")
+            return self._json({"ok": False, "error": str(exc)}, 500)
+
+    # ── GET api ─────────────────────────────────────────────────────────
+    def _api_get(self, path: str, qs: dict):
+        if path == "/api/bootstrap":
+            return self._json(bootstrap())
+        if path == "/api/metrics":
+            snap = monitor.MONITOR.snapshot()
+            snap["disk"] = cleaner.free_space()
+            return self._json({"ok": True, "metrics": snap, "jobs": jobs.running(),
+                               "applied_count": len(STORE.data["applied"]),
+                               "autostart": bool(STORE.settings.get("autostart"))})
+        if path == "/api/logs":
+            since = int((qs.get("since") or ["0"])[0])
+            level = (qs.get("level") or ["all"])[0]
+            return self._json({"ok": True, "entries": logbus.since(since, 400, level),
+                               "counters": logbus.counters()})
+        if path == "/api/logs/export":
+            return self._text(logbus.export_text())
+        if path == "/api/job":
+            jid = (qs.get("id") or [""])[0]
+            since = int((qs.get("since") or ["0"])[0])
+            job = jobs.get(jid, since)
+            return self._json({"ok": bool(job), "job": job})
+        if path == "/api/cleaner/scan":
+            return self._json({"ok": True, "scan": cleaner.scan(), "disk": cleaner.free_space()})
+        if path == "/api/games":
+            active = games.detect_active_game()
+            return self._json({"ok": True, "games": games.discover(), "active": active})
+        if path == "/api/catalog":
+            return self._json({"ok": True, "sections": [
+                {**s, "features": [feature_view(f) for f in catalog.by_section()[s["id"]]]}
+                for s in catalog.SECTIONS]})
+        if path == "/api/search":
+            term = (qs.get("q") or [""])[0]
+            return self._json({"ok": True, "results": [feature_view(f) for f in catalog.search(term)]})
+        if path == "/api/insights":
+            return self._json({"ok": True, "insights": insights()})
+        return self._json({"ok": False, "error": "unknown endpoint"}, 404)
+
+    # ── POST api ────────────────────────────────────────────────────────
+    def _api_post(self, path: str, body: dict):
+        action = path.rsplit("/", 1)[-1]
+
+        if path == "/api/feature":
+            fid = body.get("id")
+            mode = body.get("action", "apply")
+            f = catalog.get(fid)
+            if not f:
+                return self._json({"ok": False, "error": "unknown feature"}, 404)
+            if f["kind"] == "tool":
+                job = tools.run_tool(fid, body.get("params") or {})
+                return self._json({"ok": bool(job), "job": job.as_dict() if job else None})
+            res = engine.apply(fid) if mode == "apply" else engine.revert(fid)
+            res["feature"] = feature_view(catalog.get(fid))
+            return self._json(res)
+
+        if path == "/api/features":
+            ids = body.get("ids") or []
+            results = []
+            for fid in ids:
+                f = catalog.get(fid)
+                if not f:
+                    continue
+                if f["kind"] == "tool":
+                    job = tools.run_tool(fid, {})
+                    results.append({"id": fid, "job": job.as_dict() if job else None})
+                else:
+                    results.append({"id": fid, **engine.apply(fid)})
+            return self._json({"ok": True, "results": results, "count": len(results)})
+
+        if path == "/api/tool":
+            fid = body.get("id")
+            job = tools.run_tool(fid, body.get("params") or {})
+            if not job:
+                return self._json({"ok": False, "error": "unknown tool"}, 404)
+            return self._json({"ok": True, "job": job.as_dict()})
+
+        if path == "/api/settings":
+            patch = body.get("patch") or body
+            if "ram_threshold" in patch:
+                patch["ram_threshold"] = max(40, min(97, int(patch["ram_threshold"])))
+            if "thermal_limit" in patch:
+                patch["thermal_limit"] = max(55, min(99, int(patch["thermal_limit"])))
+            if "ram_interval" in patch:
+                patch["ram_interval"] = max(2, min(120, int(patch["ram_interval"])))
+            if "eco_after_idle" in patch:
+                patch["eco_after_idle"] = max(5, min(600, int(patch["eco_after_idle"])))
+            if "clean_interval" in patch:
+                patch["clean_interval"] = max(15, min(720, int(patch["clean_interval"])))
+            settings = STORE.patch_settings(patch)
+            logbus.info("Settings updated", "app")
+            return self._json({"ok": True, "settings": settings})
+
+
+        if path == "/api/cleaner/clean":
+            ids = body.get("ids") or []
+            if not ids:
+                return self._json({"ok": False, "error": "nothing selected"}, 400)
+            job = jobs.start("cl_selected", "Clean selected categories",
+                             lambda j, p: _clean_job(j, ids))
+            return self._json({"ok": True, "job": job.as_dict()})
+
+        if path == "/api/game":
+            mode = body.get("action")
+            if mode == "simulate":
+                STORE.patch_settings({"sim_game_running": bool(body.get("on"))})
+                return self._json({"ok": True})
+            if mode == "boost":
+                job = tools.run_tool("boost_now")
+                return self._json({"ok": True, "job": job.as_dict() if job else None})
+            return self._json({"ok": True})
+
+        if path == "/api/boost":
+            job = tools.run_tool("boost_now")
+            return self._json({"ok": True, "job": job.as_dict() if job else None})
+
+        if path == "/api/flush-net":
+            job = jobs.start("flush_network", "Flush network", lambda j, p: _flush_network(j))
+            return self._json({"ok": True, "job": job.as_dict()})
+
+        if path == "/api/pause":
+            paused = not bool(STORE.settings.get("paused"))
+            STORE.patch_settings({"paused": paused})
+            if paused:
+                monitor.MONITOR.restore_services()
+                winapi.TIMER.release()
+                logbus.warn("Guards paused by user — nothing is being throttled", "daemon")
+            else:
+                logbus.ok("Guards resumed", "daemon")
+                if STORE.settings.get("timer_lock"):
+                    winapi.TIMER.lock(0.5)
+            return self._json({"ok": True, "paused": paused})
+
+        if path == "/api/autostart":
+            mode = body.get("action", "install")
+            if mode == "install":
+                res = autostart.install()
+                if res.get("ok"):
+                    STORE.patch_settings({"autostart": True})
+                    STORE.mark_applied("silent_autostart", "Silent Windows auto-start")
+            elif mode == "remove":
+                res = autostart.remove()
+                STORE.patch_settings({"autostart": False})
+                STORE.mark_reverted("silent_autostart")
+            else:
+                res = {"ok": True, "status": autostart.status()}
+            return self._json({**res, "status": autostart.status()})
+
+        if path == "/api/restore-defaults":
+            job = tools.run_tool("safe_restore_defaults")
+            return self._json({"ok": True, "job": job.as_dict() if job else None})
+
+        if path == "/api/logs/clear":
+            logbus._ENTRIES.clear()  # noqa: SLF001 - internal by design
+            logbus.info("Log cleared", "app")
+            return self._json({"ok": True})
+
+        if path == "/api/games/add":
+            path_in = (body.get("path") or "").strip().strip('"')
+            name = (body.get("name") or os.path.basename(path_in)).strip()
+            extra = list(STORE.settings.get("extra_games") or [])
+            if path_in:
+                extra.append({"name": name, "path": path_in})
+                STORE.patch_settings({"extra_games": extra})
+                logbus.ok(f"Game added · {name}", "game")
+            return self._json({"ok": True, "games": games.discover(force=True)})
+
+        if path == "/api/games/remove":
+            path_in = (body.get("path") or "").strip()
+            extra = [g for g in (STORE.settings.get("extra_games") or []) if g.get("path") != path_in]
+            STORE.patch_settings({"extra_games": extra})
+            return self._json({"ok": True, "games": games.discover(force=True)})
+
+        if path == "/api/window":
+            mode = body.get("action")
+            if mode == "open":
+                from . import app as appmod
+
+                appmod.open_ui_window()
+                return self._json({"ok": True})
+            if mode in ("close", "minimize"):
+                logbus.info("Window closed — daemon keeps running in the tray", "tray")
+                return self._json({"ok": True, "tray": True})
+
+        return self._json({"ok": False, "error": f"unknown action {action}"}, 404)
+
+
+
+def _clean_job(job, ids):
+    from . import cleaner as cl
+
+    job.log("Measuring selected categories", "info")
+    scan = cl.scan(ids)
+    for item in scan["items"]:
+        job.log(f"{item['title']} · {item['mb']:.0f} MB", "info")
+    job.set_progress(30)
+    res = cl.clean(ids, log=lambda m, l: job.log(m, l))
+    before = cl.free_space()
+    return True, f"{res['freed_mb']:.0f} MB freed · {before['free_gb']} GB now free", {"freed_mb": res["freed_mb"]}
+
+
+def _flush_network(job):
+    job.step("Flushing DNS resolver cache")
+    winapi.run("ipconfig /flushdns")
+    job.step("Renewing DHCP lease")
+    winapi.run("ipconfig /release", timeout=60)
+    winapi.run("ipconfig /renew", timeout=120)
+    job.step("Resetting ARP cache", "info")
+    winapi.run("arp -d *", timeout=30)
+    job.step("DNS and network caches cleared", "ok")
+    return True, "Network flushed", {}
+
+
+def serve(port: int | None = None) -> ThreadingHTTPServer:
+    port = port or config.PORT
+    httpd = ThreadingHTTPServer((config.HOST, port), Handler)
+    httpd.daemon_threads = True
+    return httpd
+
+
+def serve_async(port: int | None = None) -> ThreadingHTTPServer:
+    httpd = serve(port)
+    threading.Thread(target=httpd.serve_forever, name="zyoon-http", daemon=True).start()
+    return httpd

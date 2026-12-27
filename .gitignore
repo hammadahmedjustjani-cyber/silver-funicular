@@ -1,0 +1,19 @@
+# Zyoon runtime data
+.zyoon-data/
+data/
+*.log
+
+# tooling scratch (screenshots, node modules)
+.tools/
+node_modules/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# pyinstaller
+build/
+dist/
+*.spec

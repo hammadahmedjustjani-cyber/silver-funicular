@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Zyoon Optimizer</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="/assets/zyoon.svg">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.6 12 3l9 7.6V20a2 2 0 0 1-2 2h-4.5v-6.5h-5V22H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.5 2 4.5 13.5H10l-1 8.5 9-11.5h-5.5z"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2.5v3M15 2.5v3M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3"/></symbol>
+    <symbol id="i-gpu" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="8.5" cy="12" r="2.6"/><path d="M14 10h5M14 14h5M6 18v3"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></symbol>
+    <symbol id="i-gamepad" viewBox="0 0 24 24"><path d="M7.5 7h9a5 5 0 0 1 4.9 4.1l.5 3.4a2.8 2.8 0 0 1-5 2.1L15.4 15H8.6l-1.5 1.6a2.8 2.8 0 0 1-5-2.1l.5-3.4A5 5 0 0 1 7.5 7z"/><path d="M7 11v2.5M5.8 12.2h2.5M15.5 11.4h.01M17.6 13.2h.01"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.8A.8.8 0 0 1 10.3 4h3.4a.8.8 0 0 1 .8.8V7M6 7l1 12.3a2 2 0 0 0 2 1.7h6a2 2 0 0 0 2-1.7L18 7"/><path d="M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9.5a14 14 0 0 1 18 0M6 13a10 10 0 0 1 12 0M9 16.4a6 6 0 0 1 6 0"/><circle cx="12" cy="20" r="1"/></symbol>
+    <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4.5 4.5 0 1 0 5.6 5.6L21 11l-1.7 6.4a2 2 0 0 1-1.4 1.4L11 20.5a4.5 4.5 0 0 1-3.2-1.3l-4-4a4.5 4.5 0 0 1 0-6.4l1.4-1.4a4.5 4.5 0 0 1 6.4 0z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5.5c0 4.3 2.9 7.9 7 9.5 4.1-1.6 7-5.2 7-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.4 6.6M20 4v7h-7"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 4.5v15M15 4.5v15"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4z"/><path d="M12 9.5v4.5M12 17h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.2 2"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M4 12h15m0 0-6-6m6 6-6 6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-disk" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+    <symbol id="i-temp" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 17.5v-2"/></symbol>
+    <symbol id="i-browser" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M2.5 9h19M6 6.5h.01M8.6 6.5h.01"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M13.5 3v5.5H19"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><rect x="6" y="4.5" width="12" height="17" rx="2"/><path d="M9.5 4.5V3.8a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v.7z"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/></symbol>
+    <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M14 4c3.5 0 6 2.5 6 6 0 4-3.5 7.5-8 9l-3-3c1.5-4.5 5-9 9-9z" /><path d="m9 15-3 3M7 11l-3 1 1 3M13 17l1 3 3-1"/><circle cx="15" cy="9" r="1.4"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 14 4-4"/><circle cx="12" cy="18" r="1.2"/></symbol>
+    <symbol id="i-flush" viewBox="0 0 24 24"><path d="M3.5 8.5a12 12 0 0 1 17 0"/><path d="M6.5 12a8 8 0 0 1 11 0"/><path d="M9.5 15.5a4 4 0 0 1 5 0"/><path d="m12 21 2-3h-4z"/></symbol>
+    <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M12 3 5 6v5.5c0 4.3 2.9 7.9 7 9.5 4.1-1.6 7-5.2 7-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12A8.5 8.5 0 1 0 6 6.2M3.5 4v5h5"/><path d="M12 8v4.5l3 1.8"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="8" r="4"/><path d="m11 11 9 9M17 17l2-2M14.5 14.5l2-2"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7.5 9.5 3 2.5-3 2.5M13 15h4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <aside class="rail">
+    <div class="brand" title="Zyoon Optimizer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 5h12L9.5 19H18"/>
+      </svg>
+    </div>
+    <nav class="rail-nav" id="railNav"></nav>
+    <div class="rail-spacer"></div>
+    <button class="rail-btn" id="railPause" data-act="pause" data-tip="Pause / resume guards">
+      <svg><use href="#i-pause"></use></svg>
+    </button>
+    <button class="rail-btn" id="railLogs" data-act="nav" data-view="logs" data-tip="Activity log">
+      <svg><use href="#i-terminal"></use></svg>
+    </button>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <span class="status-chip"><span class="pulse" id="pulse"></span><span id="statusText">Zyoon active</span></span>
+      <span class="pill violet" id="pillAdmin">Administrator</span>
+      <div class="search">
+        <svg class="s-icon"><use href="#i-search"></use></svg>
+        <input id="searchInput" type="text" placeholder="Search tweaks, tools and fixes…" autocomplete="off" spellcheck="false">
+        <span class="kbd">Ctrl K</span>
+        <div class="search-results hidden" id="searchResults"></div>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" data-act="boost" title="Boost now"><svg><use href="#i-bolt"></use></svg></button>
+        <button class="icon-btn" data-act="hide-window" title="Hide to tray (daemon keeps running)"><svg><use href="#i-minus"></use></svg></button>
+        <button class="icon-btn ghost-close" data-act="close-window" title="Close window — stays in the tray"><svg><use href="#i-x"></use></svg></button>
+      </div>
+    </header>
+
+    <main class="content" id="content">
+      <div class="content-inner" id="view">
+        <div class="empty">Starting Zyoon…</div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<div id="modalRoot"></div>
+<div id="drawerRoot"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+"""Global configuration, paths and runtime flags for Zyoon Optimizer."""
+from __future__ import annotations
+
+import os
+import sys
+import platform
+import tempfile
+
+APP_NAME = "Zyoon Optimizer"
+APP_SLUG = "zyoon-optimizer"
+VERSION = "3.0.0"
+BUILD = "2026.12"
+
+IS_WINDOWS = os.name == "nt"
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
+BIN_DIR = os.path.join(ROOT, "bin")
+
+HOST = "0.0.0.0"
+PORT = int(os.environ.get("ZYOON_PORT", "8090"))
+
+# Task Scheduler identity used for the silent auto-start entry.
+AUTOSTART_TASK = "Zyoon Optimizer"
+
+
+def _data_root() -> str:
+    if IS_WINDOWS:
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "Zyoon")
+    return os.path.join(ROOT, ".zyoon-data")
+
+
+DATA_DIR = os.environ.get("ZYOON_DATA") or _data_root()
+LOG_DIR = os.path.join(DATA_DIR, "logs")
+BACKUP_DIR = os.path.join(DATA_DIR, "backups")
+CACHE_DIR = os.path.join(DATA_DIR, "cache")
+STATE_FILE = os.path.join(DATA_DIR, "state.json")
+
+for _d in (DATA_DIR, LOG_DIR, BACKUP_DIR, CACHE_DIR):
+    try:
+        os.makedirs(_d, exist_ok=True)
+    except OSError:
+        pass
+
+
+def is_admin() -> bool:
+    """True when the process can write HKLM / control services."""
+    if not IS_WINDOWS:
+        return False
+    try:
+        import ctypes
+
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def runtime_mode() -> str:
+    """'live' on an elevated Windows box, otherwise 'preview'."""
+    if IS_WINDOWS:
+        return "live" if is_admin() else "user"
+    return "preview"
+
+
+def os_caption() -> str:
+    return f"{platform.system()} {platform.release()}".strip()
+
+
+def temp_dir() -> str:
+    return tempfile.gettempdir()
