@@ -75,14 +75,20 @@ Install ke baad:
 ## 4. Har screen kya karta hai
 
 ### Home
-* Bara **health gauge** — 64 fine ticks, jitna score utne ticks chamakte hain,
-  number **0 se target tak count** hota hai, gauge ke sire par **breathing
-  glow** (video wali animation).
-* **Wheel animation** — ring ke gird ek halki roshni (runner) musalsal ghoomti
-  hai; jab scan / clean / boost chalta hai to poora ring **comet wheel** ban
-  jata hai (tail + tez ghoomta hua head, centre mein live %), kaam khatam hone
-  par wheel asli value par settle ho jata hai. Booster ka gauge bhi boost ke
-  doran wohi wheel dikhata hai.
+* **Scanner wheel (Home)** — `ui/app.js` ka `scanner` module, 300×300 canvas:
+  * halka grid + 4 crosshair marks background mein;
+  * **72-tick dashed HUD ring** jo 40 second mein poora chakkar ghoomta hai;
+  * **4 arc segments** (90° each, gap ke sath) — idle par dheere pulse karte hain,
+    scan ke doran 0→100 % ke hisaab se ek ke baad ek bhartay hain (glow ke sath);
+  * **4 orbital nodes** jo halke se ghoomte hain aur scan guzarne par bright ho
+    jate hain;
+  * **3D dotted particle sphere** — 306 dots latitude + longitude rings mein,
+    3D projection ke sath: aage wale dots bright white aur bade, peeche wale
+    `#444`; Y par musalsal ghoomta hai aur X par halka tilt oscillate karta hai;
+  * **Active state** (Analyze / Optimize / Clean / Boost): sphere 3× tez,
+    radial **radar sweep** beam, centre mein live % count-up — sab transitions
+    cubic-ease ke sath (idle ↔ active).
+  * Booster ke gauge par bhi (chhota) wheel animation chalti hai.
 * Neeche **What affects your health score**: 6 rows, har row par asli value aur
   **Fix** link.
 * **Optimize now** — confirmation ke baad cleanup + RAM + DNS + fixes ek sath

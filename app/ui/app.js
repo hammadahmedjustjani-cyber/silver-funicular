@@ -190,6 +190,7 @@
             'clean.deepRun': 'Run deep cleanup',
             'clean.foot': "We only remove what's safe. Your personal files are never touched.",
             'clean.done': 'Cleaned {0}.',
+            'home.smartDone': 'Smart Optimization done. {0} freed.',
             'boost.tab': 'Unlimited booster',
             'boost.title': 'Unlimited Time Booster',
             'boost.lead': 'Boosts memory and wipes temp files again and again - with no time limit. Once you turn it on it keeps working in the background even after you close this window.',
@@ -371,6 +372,7 @@
             'clean.deepRun': 'Deep cleanup chalayein',
             'clean.foot': 'Hum sirf mehfooz cheezein hataate hain. Aap ki personal files ko kabhi nahi chhua jata.',
             'clean.done': '{0} saaf ho gaya.',
+            'home.smartDone': 'Smart Optimization mukammal. {0} free hua.',
             'boost.tab': 'Unlimited booster',
             'boost.title': 'Unlimited Time Booster',
             'boost.lead': 'Memory boost aur temp files ki safai baar baar - koi time limit nahi. Aik dafa on karein to window band karne ke baad bhi background mein chalta rehta hai.',
@@ -745,6 +747,7 @@
         if (o.bar) { setBar(o.bar, 0); }
         if (o.status) { setText($(o.status), ''); }
         if (o.wheel) { dialWheel(o.wheel, true, 0); }
+        if (o.scan) { scannerStart(); }
 
         function handleLine(line) {
             if (!line) { return; }
@@ -761,6 +764,7 @@
                 if (!isNaN(pct) && pct >= 0) {
                     if (o.bar) { setBar(o.bar, pct); }
                     if (o.wheel) { dialWheel(o.wheel, true, pct); }
+                    if (o.scan) { scannerSetPct(pct); }
                 }
             } else if (kind === 'TOTAL') {
                 total = Number(parts[1]) || 0;
@@ -782,6 +786,10 @@
                     wd.busyPct = 100;
                     window.setTimeout(function () { dialWheel(o.wheel, false); }, ok ? 500 : 0);
                 }
+            }
+            if (o.scan) {
+                scannerSetPct(100);
+                window.setTimeout(scannerStop, ok ? 700 : 0);
             }
             if (!ok) {
                 logError('action ' + action + ' failed: ' + (message || 'unknown'));
@@ -1067,6 +1075,328 @@
     }
 
     /* ==========================================================================
+       SCANNER  -  futuristic radar ring + 3D dotted particle sphere (Home).
+       Layers, outside in:
+         · faint architectural grid with crosshair marks
+         · dashed HUD ring, rotates clockwise (360 degrees in 40 s while idle)
+         · 4 arc segments that pulse when idle and fill with the scan progress
+         · 4 orbital nodes that light up as the scan passes them
+         · 3D dotted globe (lat/long dots, perspective tilt, depth shading)
+         · radar sweep beam while a scan is running
+       ========================================================================== */
+    var scan = {
+        canvas: null,
+        ctx: null,
+        size: 0,
+        cx: 0,
+        cy: 0,
+        dots: [],
+        ring: 0,
+        orbit: 0,
+        yaw: 0,
+        pitch: 0.32,
+        active: false,
+        value: 0,
+        pct: 0,
+        shown: 0,
+        pulse: 0,
+        speed: 1,
+        speedFrom: 1,
+        speedTo: 1,
+        speedT: 1,
+        sweep: 0
+    };
+
+    function scannerInit() {
+        var canvas = $('scanner');
+        if (!canvas || !canvas.getContext) { return false; }
+        scan.canvas = canvas;
+        scan.ctx = canvas.getContext('2d');
+        scan.size = canvas.width;
+        scan.cx = scan.size / 2;
+        scan.cy = scan.size / 2;
+
+        var dots = [];
+        var lat, lon, i, j;
+
+        /* latitude rings */
+        for (lat = -75; lat <= 75; lat += 15) {
+            var rLat = lat * Math.PI / 180;
+            var radius = Math.cos(rLat);
+            var y = Math.sin(rLat);
+            var count = Math.max(6, Math.round(30 * radius));
+            for (i = 0; i < count; i++) {
+                var a = (i / count) * Math.PI * 2;
+                dots.push({ x: Math.cos(a) * radius, y: y, z: Math.sin(a) * radius });
+            }
+        }
+
+        /* longitude rings */
+        for (lon = 0; lon < 180; lon += 30) {
+            var rLon = lon * Math.PI / 180;
+            for (j = 0; j < 13; j++) {
+                var b = -Math.PI / 2 + (j / 12) * Math.PI;
+                dots.push({
+                    x: Math.cos(rLon) * Math.cos(b),
+                    y: Math.sin(b),
+                    z: Math.sin(rLon) * Math.cos(b)
+                });
+            }
+        }
+
+        scan.dots = dots;
+        return true;
+    }
+
+    function scanArc(ctx, cx, cy, r, a0, a1, width, alpha) {
+        if (a1 <= a0) { return; }
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, a0, a1, false);
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(255,255,255,' + alpha.toFixed(3) + ')';
+        ctx.stroke();
+    }
+
+    function scanGrid(ctx) {
+        var S = scan.size;
+        var step = S / 12;
+        var p;
+
+        ctx.lineWidth = 1;
+        for (p = step; p < S; p += step) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.028)';
+            ctx.beginPath();
+            ctx.moveTo(p, 0); ctx.lineTo(p, S);
+            ctx.moveTo(0, p); ctx.lineTo(S, p);
+            ctx.stroke();
+        }
+
+        /* crosshair marks around the centre */
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        for (p = 0; p < 4; p++) {
+            var a = (p / 4) * Math.PI * 2 + Math.PI / 4;
+            var mx = scan.cx + Math.cos(a) * (scan.size * 0.31);
+            var my = scan.cy + Math.sin(a) * (scan.size * 0.31);
+            ctx.beginPath();
+            ctx.moveTo(mx - 5, my); ctx.lineTo(mx + 5, my);
+            ctx.moveTo(mx, my - 5); ctx.lineTo(mx, my + 5);
+            ctx.stroke();
+        }
+    }
+
+    function scannerDraw() {
+        var ctx = scan.ctx;
+        var S = scan.size;
+        var cx = scan.cx;
+        var cy = scan.cy;
+        var i;
+
+        ctx.clearRect(0, 0, S, S);
+        scanGrid(ctx);
+
+        var rOuter = S * 0.470;
+        var rMid = S * 0.372;
+        var rNode = S * 0.425;
+        var rSphere = S * 0.212;
+        var breathe = 0.5 + 0.5 * Math.sin(scan.pulse);
+
+        /* ---- outer dashed HUD ring (rotates clockwise) ---- */
+        var ticks = 72;
+        for (i = 0; i < ticks; i++) {
+            var angle = (-Math.PI / 2) + (i / ticks) * Math.PI * 2 + scan.ring;
+            var major = (i % 6 === 0);
+            var len = major ? 9 : 5;
+            var alpha = major ? 0.55 : 0.26;
+            if (scan.active && ((i + Math.floor(scan.ring * 6)) % 9 === 0)) { alpha += 0.25; }
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(angle) * (rOuter - len), cy + Math.sin(angle) * (rOuter - len));
+            ctx.lineTo(cx + Math.cos(angle) * rOuter, cy + Math.sin(angle) * rOuter);
+            ctx.lineWidth = major ? 1.8 : 1.3;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = 'rgba(255,255,255,' + alpha.toFixed(3) + ')';
+            ctx.stroke();
+        }
+
+        /* ---- radar sweep beam (active only) ---- */
+        if (scan.active) {
+            var slices = 20;
+            var span = 0.95;
+            var beamIn = rNode * 0.96;
+            for (i = 0; i < slices; i++) {
+                var t = i / slices;
+                var b0 = scan.sweep - span * (1 - t);
+                var b1 = b0 + span / slices + 0.006;
+                ctx.beginPath();
+                ctx.arc(cx, cy, (beamIn + rOuter) / 2, b0, b1, false);
+                ctx.lineWidth = rOuter - beamIn;
+                ctx.strokeStyle = 'rgba(255,255,255,' + (0.045 * t).toFixed(3) + ')';
+                ctx.stroke();
+            }
+            /* leading edge of the sweep */
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(scan.sweep) * beamIn, cy + Math.sin(scan.sweep) * beamIn);
+            ctx.lineTo(cx + Math.cos(scan.sweep) * rOuter, cy + Math.sin(scan.sweep) * rOuter);
+            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = 'rgba(255,255,255,0.20)';
+            ctx.stroke();
+        }
+
+        /* ---- middle ring: 4 arc segments ---- */
+        var segs = 4;
+        var gap = 0.085;
+        var per = (Math.PI * 2) / segs;
+        var filled = (scan.shown / 100) * segs;
+
+        for (i = 0; i < segs; i++) {
+            var s0 = (-Math.PI / 2) + i * per + gap / 2;
+            var s1 = s0 + per - gap;
+
+            /* track */
+            scanArc(ctx, cx, cy, rMid, s0, s1, 2.6, 0.085);
+
+            var fill = Math.min(1, Math.max(0, filled - i));
+            if (fill > 0) {
+                var glowA = 0.30 + 0.35 * (0.5 + 0.5 * Math.sin(scan.pulse));
+                scanArc(ctx, cx, cy, rMid, s0, s0 + (s1 - s0) * fill, 5.4, glowA * 0.55);
+                scanArc(ctx, cx, cy, rMid, s0, s0 + (s1 - s0) * fill, 2.9, 0.97);
+            } else if (!scan.active) {
+                var pulseA = 0.10 + 0.10 * (0.5 + 0.5 * Math.sin(scan.pulse + i * 1.1));
+                scanArc(ctx, cx, cy, rMid, s0, s1, 2.6, pulseA);
+            }
+        }
+
+        /* ---- 4 orbital nodes ---- */
+        for (i = 0; i < 4; i++) {
+            var na = scan.orbit + (i / 4) * Math.PI * 2 - Math.PI / 2;
+            var nx = cx + Math.cos(na) * rNode;
+            var ny = cy + Math.sin(na) * rNode;
+            var passed = scan.active && scan.shown >= (i / 4) * 100;
+            var nA = passed ? 1 : 0.55;
+            var nR = passed ? 3.1 : 2.4;
+
+            if (passed) {
+                var g = ctx.createRadialGradient(nx, ny, 0, nx, ny, 13);
+                g.addColorStop(0, 'rgba(255,255,255,0.32)');
+                g.addColorStop(1, 'rgba(255,255,255,0)');
+                ctx.beginPath();
+                ctx.arc(nx, ny, 13, 0, Math.PI * 2);
+                ctx.fillStyle = g;
+                ctx.fill();
+            }
+            ctx.beginPath();
+            ctx.arc(nx, ny, nR, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,' + nA.toFixed(2) + ')';
+            ctx.fill();
+        }
+
+        /* ---- centre dotted 3D sphere ---- */
+        var cosY = Math.cos(scan.yaw);
+        var sinY = Math.sin(scan.yaw);
+        var cosX = Math.cos(scan.pitch);
+        var sinX = Math.sin(scan.pitch);
+
+        for (i = 0; i < scan.dots.length; i++) {
+            var d = scan.dots[i];
+            var x1 = d.x * cosY + d.z * sinY;
+            var z1 = -d.x * sinY + d.z * cosY;
+            var y1 = d.y * cosX - z1 * sinX;
+            var z2 = d.y * sinX + z1 * cosX;
+
+            var persp = 1 / (1 + z2 * 0.30);
+            var sx = cx + x1 * rSphere * persp;
+            var sy = cy + y1 * rSphere * persp;
+            var depth = (z2 + 1) / 2;
+            var dotA = 0.10 + 0.90 * Math.pow(depth, 1.7);
+            var dotR = 0.55 + 1.45 * depth;
+
+            if (depth > 0.66) {
+                ctx.fillStyle = 'rgba(255,255,255,' + dotA.toFixed(3) + ')';
+            } else if (depth > 0.34) {
+                ctx.fillStyle = 'rgba(206,206,216,' + dotA.toFixed(3) + ')';
+            } else {
+                ctx.fillStyle = 'rgba(72,72,78,' + (0.30 + 0.45 * depth).toFixed(3) + ')';
+            }
+            ctx.beginPath();
+            ctx.arc(sx, sy, dotR, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        /* soft core glow so the number stays readable */
+        var halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, rSphere * 0.95);
+        halo.addColorStop(0, 'rgba(10,10,12,' + (0.55 + 0.08 * breathe).toFixed(2) + ')');
+        halo.addColorStop(1, 'rgba(10,10,12,0)');
+        ctx.beginPath();
+        ctx.arc(cx, cy, rSphere * 0.95, 0, Math.PI * 2);
+        ctx.fillStyle = halo;
+        ctx.fill();
+    }
+
+    function scannerTick() {
+        if (!scan.canvas || state.view !== 'home') { return; }
+
+        /* cubic ease between idle (1x) and scanning (3x) */
+        if (scan.speedT < 1) {
+            scan.speedT = Math.min(1, scan.speedT + 0.055);
+            var t = scan.speedT;
+            var e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            scan.speed = scan.speedFrom + (scan.speedTo - scan.speedFrom) * e;
+        }
+
+        scan.pulse += 0.055;
+        if (scan.pulse > Math.PI * 2) { scan.pulse -= Math.PI * 2; }
+
+        scan.ring += 0.0094 * scan.speed;
+        if (scan.ring > Math.PI * 2) { scan.ring -= Math.PI * 2; }
+
+        scan.orbit += 0.0042 * scan.speed;
+        if (scan.orbit > Math.PI * 2) { scan.orbit -= Math.PI * 2; }
+
+        scan.sweep += 0.05 * scan.speed;
+        if (scan.sweep > Math.PI * 2) { scan.sweep -= Math.PI * 2; }
+
+        scan.yaw += 0.0075 * scan.speed;
+        if (scan.yaw > Math.PI * 2) { scan.yaw -= Math.PI * 2; }
+        scan.pitch = 0.30 + Math.sin(scan.pulse * 0.32) * 0.13;
+
+        scan.shown += (scan.pct - scan.shown) * 0.10;
+        if (Math.abs(scan.pct - scan.shown) < 0.2) { scan.shown = scan.pct; }
+
+        scannerDraw();
+
+        if (scan.active) {
+            setText($('healthValue'), Math.round(scan.shown) + '%');
+        }
+    }
+
+    function scannerValue(value) {
+        scan.value = Math.max(0, Math.min(100, value));
+        if (!scan.active) { setText($('healthValue'), Math.round(scan.value) + '%'); }
+    }
+
+    function scannerStart() {
+        scan.active = true;
+        scan.pct = 0;
+        scan.shown = 0;
+        scan.speedFrom = scan.speed;
+        scan.speedTo = 3;
+        scan.speedT = 0;
+    }
+
+    function scannerSetPct(pct) {
+        scan.pct = Math.max(0, Math.min(100, pct));
+    }
+
+    function scannerStop() {
+        scan.active = false;
+        scan.speedFrom = scan.speed;
+        scan.speedTo = 1;
+        scan.speedT = 0;
+        scan.pct = 0;
+        setText($('healthValue'), Math.round(scan.value) + '%');
+    }
+
+    /* ==========================================================================
        HEALTH  -  score + rows
        ========================================================================== */
     function totalJunk(junk) {
@@ -1151,7 +1481,7 @@
         var score = healthScore(s);
         var grade = gradeFor(score);
 
-        dialSet('dial', score);
+        scannerValue(score);
         setText($('healthValue'), score + '%');
         setText($('healthLabel'), score >= 70 ? t('home.looksGood') : t('home.couldBeBetter'));
         setText($('healthPoints'), '→ ' + t('home.points', Math.max(0, 100 - score)));
@@ -1252,7 +1582,7 @@
         runAction('clean', ids.join(','), {
             bar: 'cleanBar',
             status: 'cleanStatus',
-            wheel: 'dial',
+            scan: true,
             quiet: true,
             patience: 120000,
             onDone: function (ok, total) {
@@ -1269,7 +1599,7 @@
         runAction('deepclean', '', {
             bar: 'cleanBar',
             status: 'cleanStatus',
-            wheel: 'dial',
+            scan: true,
             quiet: true,
             patience: 600000,
             onDone: function (ok, total) {
@@ -1452,19 +1782,24 @@
     }
 
     function smartOptimize() {
-        switchView('diagnosis');
+        switchView('home');
+        setText($('homeStatus'), t('msg.scan'));
         setText($('diagLead'), t('msg.scan'));
         runAction('quickboost', '', {
             bar: 'diagBar',
             status: 'diagStatus',
-            wheel: 'dial',
+            scan: true,
             quiet: true,
             patience: 180000,
             onDone: function (ok, total) {
+                setText($('homeStatus'), '');
                 if (!ok) { return; }
                 pushHistory('quickboost', '', total, '', '');
-                toast('Smart Optimization done. Freed ' + fmtBytes(total) + '.', false);
-                getStats(true, function () { renderDiagnosis(state.stats); });
+                toast(t('home.smartDone', fmtBytes(total)), false);
+                getStats(true, function () {
+                    renderDiagnosis(state.stats);
+                    renderHome(state.stats);
+                });
             }
         });
     }
@@ -1472,26 +1807,27 @@
     function runScan() {
         if (state.scanning) { return; }
         state.scanning = true;
-        switchView('diagnosis');
         setText($('diagLead'), t('diag.analysing'));
         setBar('diagBar', 4);
-        dialWheel('dial', true, 4);
+        scannerStart();
+        scannerSetPct(4);
         var pct = 4;
         var timer = window.setInterval(function () {
             pct += 9;
             if (pct > 92) { pct = 92; }
             setBar('diagBar', pct);
-            dialWheel('dial', true, pct);
+            scannerSetPct(pct);
         }, 160);
         getStats(true, function () {
             window.clearInterval(timer);
             setBar('diagBar', 100);
-            dialWheel('dial', true, 100);
+            scannerSetPct(100);
             state.scanning = false;
             renderDiagnosis(state.stats);
+            renderHome(state.stats);
             window.setTimeout(function () {
                 setBar('diagBar', 0);
-                dialWheel('dial', false);
+                scannerStop();
             }, 700);
         });
     }
@@ -1819,7 +2155,7 @@
         });
         var content = $('content');
         if (content) { content.scrollTop = 0; }
-        if (name === 'home' && dials.dial) { dialDraw(dials.dial); }
+        if (name === 'home' && scan.canvas) { scannerDraw(); }
         if (name === 'booster' && dials.boostDial) { dialDraw(dials.boostDial); }
         if (name === 'changed') { renderHistory(); }
         if (name === 'booster') { refreshBoost(); }
@@ -2139,9 +2475,12 @@
         loadSettings();
         detectAdmin();
         loadHistory();
-        dialInit('dial');
         dialInit('boostDial');
         window.setInterval(dialTick, 60);
+        if (scannerInit()) {
+            scannerDraw();
+            window.setInterval(scannerTick, 60);
+        }
 
         bind();
         applyLanguage();

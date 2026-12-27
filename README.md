@@ -5,6 +5,7 @@
 <h1 align="center">Zyon Optimizer 3.1 <sub><sup>(ZYOON Free Optimizer)</sup></sup></h1>
 
 <p align="center">
+  <img src="docs/preview-scanner.png" width="620" alt="Zyon Optimizer home scanner"><br>
   <b>100% free · no ads · no sign-up · open source · created by Hammad</b><br>
   <sub>Roman Urdu neeche, English version further down.<br>
   Kaam kaise hota hai (code ke sath): <a href="docs/KAAM-KA-TAREEQA.md"><b>docs/KAAM-KA-TAREEQA.md</b></a></sub>
@@ -61,11 +62,14 @@ Chhe screens: **Home** (health gauge + live meters), **Cleanup**,
    second leta hai (asli disk sizes parh raha hota hai).
 
 ### Kya kya karta hai?
-- **Home** — health score gauge (64 ticks, number count-up, breathing head
-  glow) + **wheel animation**: ring par ek halki roshni (runner) musalsal ghoomti
-  rehti hai, aur jab scan / clean / boost chalta hai to poora ring **spinning
-  wheel** ban jata hai (comet + tail, % sath), kaam khatam hone par wheel ruk
-  kar asli value par set ho jata hai. 6 health rows, *Optimize now*, live CPU / RAM / disk meters +
+- **Home** — futuristic **scanner wheel**: halka grid + crosshair background,
+  72-tick dashed HUD ring jo 40 second mein ek chakkar ghoomti hai, 4 arc
+  segments (idle par pulse, scan par 0→100% bharti hain), 4 orbital nodes jo
+  scan guzarne par chamakte hain, aur centre mein **3D dotted particle sphere**
+  (306 dots, lat/long rings, front bright + back dim, Y par ghoomta hua, X par
+  halka tilt). Analyze/Optimize dabate hi sphere **3x tez** ghoomta hai, radar
+  sweep chalti hai aur centre mein live % count hota hai; kaam khatam hone par
+  sab wapas slow ho jata hai. 6 health rows, *Optimize now*, live CPU / RAM / disk meters +
   sparkline, CPU / RAM / GPU cards, 7-day history, aur *Creator: Hammad* card.
 - **Cleanup** — 9 tiles do groups mein: **System** (Cache, Temporary Files,
   Logs, Recycle Bin, Old Windows) aur **Games and apps** (Browser cache,
@@ -168,10 +172,13 @@ The BAT launcher elevates itself and opens the same interface; it has no tray
 icon (that is the installed build).
 
 ### Features
-- **Home** — 64-tick health gauge with count-up number, plus the **wheel
-  animation** (a soft runner light circles the ring all the time; while a scan /
-  clean / boost runs the whole ring becomes a spinning comet wheel with a live
-  %, then settles on the real value), six health rows,
+- **Home** — futuristic **scanner wheel** (faint grid + crosshairs, a 72-tick
+  dashed HUD ring that takes 40 s per turn, four arc segments that pulse when
+  idle and fill 0→100 % during a scan, four orbital nodes that light up as the
+  scan passes, and a 306-dot **3D particle sphere** in the middle that rotates
+  on Y with a slight X tilt, bright front dots and dim #444 back dots). While
+  analysing the sphere spins 3× faster, a radar sweep crosses the grid and the
+  live % counts up; everything eases back when it is done), six health rows,
   *Optimize now*, live CPU / RAM / disk meters + sparkline, hardware cards,
   7-day history and the *Creator: Hammad* card.
 - **Cleanup** — nine cards in two groups (System: cache, temp, logs, recycle
