@@ -64,7 +64,7 @@ def main() -> int:
               '    except (ValueError, zlib.error):',
               '        return None',
               '']
-    with open(OUT, "w", encoding="utf-8") as fh:
+    with open(OUT, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines))
     print(f"wrote {OUT} ({os.path.getsize(OUT)} bytes)")
     return 0
