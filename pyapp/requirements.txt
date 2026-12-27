@@ -1,0 +1,8 @@
+# Zyon PC Optimizer - Python desktop build
+pywebview>=4.4
+psutil>=5.9
+pystray>=0.19
+Pillow>=10.0
+
+# optional: build a single EXE
+# pyinstaller>=6.0

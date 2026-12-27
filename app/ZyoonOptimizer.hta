@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Zyon Optimizer</title>
+<hta:application
+    id="zyonApp"
+    applicationname="ZyonOptimizer"
+    border="none"
+    caption="no"
+    contextmenu="no"
+    icon="assets/zyoon.ico"
+    maximizebutton="no"
+    minimizebutton="no"
+    scroll="no"
+    selection="no"
+    showintaskbar="no"
+    singleinstance="yes"
+    sysmenu="no"
+    version="3.1.0.0"
+    windowstate="maximize" />
+<link rel="stylesheet" type="text/css" href="ui/theme.css">
+</head>
+<body>
+
+<div class="app" id="app">
+
+    <!-- ============================================================ titlebar -->
+    <header class="titlebar" id="titlebar">
+        <div class="tb-left">
+            <span class="dot-live"></span>
+            <span class="brand-name" data-i18n="app.name">Zyon active</span>
+            <span class="pill-admin" id="adminPill">Administrator</span>
+        </div>
+
+        <div class="tb-search" id="tbSearch">
+            <span class="ico" data-icon="search"></span>
+            <input type="text" id="askInput" autocomplete="off" spellcheck="false"
+                   placeholder="Ask Zyon..." data-i18n-ph="ask.short">
+            <span class="kbd">Ctrl K</span>
+        </div>
+
+        <div class="tb-buttons">
+            <button class="tb-btn" id="btnMin" title="Hide to tray"><span class="ico" data-icon="minimize"></span></button>
+            <button class="tb-btn" id="btnMax" title="Maximize / restore"><span class="ico" data-icon="square"></span></button>
+            <button class="tb-btn close" id="btnClose" title="Close (keeps running in the tray)"><span class="ico" data-icon="close"></span></button>
+        </div>
+    </header>
+
+    <div class="shell">
+
+        <!-- ============================================================ rail -->
+        <aside class="rail">
+            <button class="rail-item active" data-view="home" data-tip="Home">
+                <span class="ico" data-icon="home"></span>
+            </button>
+            <button class="rail-item" data-view="cleanup" data-tip="Cleanup">
+                <span class="ico" data-icon="broom"></span>
+            </button>
+            <button class="rail-item" data-view="booster" data-tip="Booster">
+                <span class="ico" data-icon="bolt"></span>
+            </button>
+            <button class="rail-item" data-view="diagnosis" data-tip="Diagnosis">
+                <span class="ico" data-icon="gauge"></span>
+            </button>
+            <button class="rail-item" data-view="drivers" data-tip="Driver updater">
+                <span class="ico" data-icon="chip"></span>
+            </button>
+            <button class="rail-item" data-view="benchmark" data-tip="Benchmark">
+                <span class="ico" data-icon="chart"></span>
+            </button>
+            <button class="rail-item" data-view="changed" data-tip="What changed">
+                <span class="ico" data-icon="history"></span>
+            </button>
+
+            <div class="rail-bottom">
+                <button class="rail-item" id="railCrown" data-tip="Free for everyone">
+                    <span class="ico" data-icon="crown"></span>
+                </button>
+                <button class="rail-item" id="railHelp" data-tip="About">
+                    <span class="ico" data-icon="info"></span>
+                </button>
+                <button class="rail-item" id="railSettings" data-tip="Install folder">
+                    <span class="ico" data-icon="gear"></span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- ============================================================ content -->
+        <main class="main">
+            <div class="content" id="content">
+
+                <!-- ---------------------------------------------------- HOME -->
+                <section class="view active" id="view-home">
+
+                    <div class="ask" id="askBox">
+                        <span class="ico" data-icon="search"></span>
+                        <input type="text" id="askInputMain" autocomplete="off" spellcheck="false"
+                               placeholder="Ask Zyon: Why does my FPS drop mid-game?" data-i18n-ph="ask.long">
+                        <span class="chip-free" data-i18n="ask.free">FREE</span>
+                        <span class="kbd">Ctrl K</span>
+                        <button class="btn-white small" id="btnAsk">
+                            <span data-i18n="ask.go">Ask</span><span class="ico" data-icon="arrow"></span>
+                        </button>
+                        <div class="ask-results hidden" id="askResults"></div>
+                    </div>
+
+                    <div class="sec-head">
+                        <h3 data-i18n="home.health">PC health</h3>
+                        <a class="link" data-goto="diagnosis"><span data-i18n="home.goOptimize">Go to Optimize</span> &rsaquo;</a>
+                    </div>
+
+                    <div class="card health-card">
+                        <div class="scan-wrap">
+                            <canvas id="scanner" width="260" height="260"></canvas>
+                            <div class="scan-caption">
+                                <div class="scan-value" id="healthValue">0%</div>
+                                <div class="scan-sub">Health &middot; <span id="healthLabel" data-i18n="home.checking">checking…</span></div>
+                            </div>
+                        </div>
+
+                        <div class="health-mid">
+                            <h4 data-i18n="home.smart">Smart Optimization</h4>
+                            <p class="muted" data-i18n="home.smartSub">One button and Zyon analyzes, improves and applies everything safely.</p>
+                            <div class="score-track"><i id="scoreTrack"></i></div>
+                            <div class="score-labels">
+                                <span data-i18n="home.bad">Bad</span>
+                                <span data-i18n="home.good">Good</span>
+                                <span data-i18n="home.great">Great</span>
+                                <span data-i18n="home.excellent">Excellent</span>
+                            </div>
+                            <div class="health-meta" id="healthPoints"></div>
+                            <button class="btn-white" id="btnOptimizeNow">
+                                <span data-i18n="home.optimizeNow">Optimize now</span>
+                                <span class="ico" data-icon="arrow"></span>
+                            </button>
+                            <div class="status-line" id="homeStatus"></div>
+                        </div>
+
+                        <div class="health-list">
+                            <div class="list-head">
+                                <span data-i18n="home.affects">What affects your health score</span>
+                                <small id="healthMeta">--</small>
+                            </div>
+                            <div id="healthRows"></div>
+                        </div>
+                    </div>
+
+                    <div class="sec-head">
+                        <h3 data-i18n="home.games">Games</h3>
+                        <a class="link" data-goto="booster"><span data-i18n="home.goBoost">Go to Boost</span> &rsaquo;</a>
+                    </div>
+
+                    <div class="card add-game" id="addGame">
+                        <span class="ico" data-icon="plus"></span>
+                        <div>
+                            <b data-i18n="home.addGame">Add a game</b>
+                            <small data-i18n="home.addGameSub">No boosted games yet. Open your game and add it here — the booster keeps it smooth.</small>
+                        </div>
+                    </div>
+
+                    <div class="two-col">
+                        <div class="card free-card">
+                            <div class="card-label" data-i18n="home.freeLabel">FREE FOREVER</div>
+                            <h4 data-i18n="home.freeTitle">Everything is included</h4>
+                            <p class="muted" data-i18n="home.freeText">No trial, no premium, no ads, no account. Games boosting, cleanup, diagnosis and the benchmark — all free.</p>
+                            <button class="btn-ghost small" id="btnCreator">
+                                <span class="ico" data-icon="crown"></span>
+                                <span data-i18n="home.creator">Creator: Hammad</span>
+                            </button>
+                        </div>
+
+                        <div class="card live-card">
+                            <div class="list-head">
+                                <span data-i18n="home.live">Right now on your PC</span>
+                                <a class="link" data-goto="diagnosis"><span data-i18n="home.goMonitor">Go to Monitor</span> &rsaquo;</a>
+                            </div>
+                            <div class="live-note"><span class="dot-live"></span><small data-i18n="home.liveNote">Live &middot; updates every 2 s</small></div>
+
+                            <div class="meter">
+                                <div class="meter-head"><span data-i18n="stat.cpu">Processor</span><b id="valCpu">--%</b></div>
+                                <div class="bar"><i id="barCpu"></i></div>
+                            </div>
+                            <div class="meter">
+                                <div class="meter-head"><span data-i18n="stat.ram">Memory</span><b id="valRam">--%</b></div>
+                                <div class="bar"><i id="barRam"></i></div>
+                            </div>
+                            <div class="meter">
+                                <div class="meter-head"><span data-i18n="stat.disk">System drive</span><b id="valDisk">--%</b></div>
+                                <div class="bar"><i id="barDisk"></i></div>
+                            </div>
+                            <canvas id="spark" class="spark" width="430" height="54"></canvas>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ---------------------------------------------------- CLEANUP -->
+                <section class="view" id="view-cleanup">
+                    <div class="pill-row">
+                        <button class="pill active" data-cleaninfo="main"><span class="ico" data-icon="broom"></span><span data-i18n="clean.tabMain">Cleanup</span></button>
+                        <button class="pill" data-cleaninfo="auto"><span class="ico" data-icon="refresh"></span><span data-i18n="clean.tabAuto">Automatic cleanup</span><span class="chip-free small">FREE</span></button>
+                        <button class="pill" data-cleaninfo="ram"><span class="ico" data-icon="ram"></span><span>RAM</span><span class="chip-free small">FREE</span></button>
+                    </div>
+
+                    <h2 data-i18n="clean.title">Cleanup</h2>
+                    <p class="lead" data-i18n="clean.lead">Free up space by removing cache, temp files, logs and the Recycle Bin — all in one place.</p>
+
+                    <div class="card clean-top">
+                        <div>
+                            <div class="card-label" data-i18n="clean.canFree">Can free (selected)</div>
+                            <div class="clean-total" id="cleanTotal">--</div>
+                        </div>
+                        <button class="btn-white" id="btnCleanAll">
+                            <span class="ico" data-icon="broom"></span>
+                            <span data-i18n="clean.clean">Clean</span>
+                            <span class="clean-count" id="cleanCount"></span>
+                        </button>
+                    </div>
+
+                    <div class="col-title" data-i18n="clean.system">System</div>
+                    <div class="clean-grid" id="cleanSystem"></div>
+
+                    <div class="col-title mt18" data-i18n="clean.apps">Games and apps</div>
+                    <div class="clean-grid" id="cleanApps"></div>
+
+                    <div class="card deep-card">
+                        <div class="deep-txt">
+                            <b data-i18n="clean.deep">Windows deep cleanup</b>
+                            <small data-i18n="clean.deepSub">Removes old versions of Windows components (WinSxS folder). It can free a few GB and takes a few minutes.</small>
+                            <div class="warn-line"><span class="ico" data-icon="alert"></span><span data-i18n="clean.deepWarn">After it, Windows updates already installed can no longer be uninstalled.</span></div>
+                        </div>
+                        <button class="btn-ghost small" id="btnDeepClean">
+                            <span data-i18n="clean.deepRun">Run deep cleanup</span>
+                        </button>
+                    </div>
+
+                    <div class="foot-note" data-i18n="clean.foot">We only remove what's safe. Your personal files are never touched.</div>
+
+                    <div class="progress-line"><i id="cleanBar"></i></div>
+                    <div class="status-line" id="cleanStatus"></div>
+                </section>
+
+                <!-- ---------------------------------------------------- BOOSTER -->
+                <section class="view" id="view-booster">
+                    <div class="pill-row">
+                        <button class="pill active"><span class="ico" data-icon="bolt"></span><span data-i18n="boost.tab">Unlimited booster</span><span class="chip-free small">FREE</span></button>
+                    </div>
+
+                    <h2 data-i18n="boost.title">Unlimited Time Booster</h2>
+                    <p class="lead" data-i18n="boost.lead">Boosts memory and wipes temp files again and again — with no time limit. Once you turn it on it keeps working in the background even after you close this window.</p>
+
+                    <div class="card boost-card">
+                        <div class="dial-wrap dial-lg">
+                            <canvas id="boostDial" width="210" height="210"></canvas>
+                            <div class="dial-center">
+                                <div class="dial-value" id="boostPct">OFF</div>
+                                <div class="dial-label" id="boostStateLabel" data-i18n="boost.off">booster is off</div>
+                            </div>
+                        </div>
+
+                        <div class="health-mid">
+                            <h4 id="boostHeadline" data-i18n="boost.headline">One click. Unlimited boosts.</h4>
+                            <p class="muted" id="boostSub" data-i18n="boost.sub">Boost now for an instant clean-up, or switch on the background booster and leave it — it never expires.</p>
+
+                            <div class="boost-actions">
+                                <button class="btn-white" id="btnBoostNow">
+                                    <span class="ico" data-icon="bolt"></span>
+                                    <span data-i18n="boost.now">Boost now</span>
+                                </button>
+                                <button class="btn-ghost" id="btnBoostToggle">
+                                    <span data-i18n="boost.turnOn">Turn on background booster</span>
+                                </button>
+                            </div>
+
+                            <div class="switch-row">
+                                <span class="switch-label" data-i18n="boost.toggle">Background booster</span>
+                                <span class="tswitch" id="boostSwitch"><i></i></span>
+                                <span class="switch-hint" id="boostSwitchHint" data-i18n="boost.toggleHint">on till you switch it off</span>
+                            </div>
+
+                            <div class="status-line" id="boostStatus"></div>
+                        </div>
+
+                        <div class="boost-stats">
+                            <div class="bstat"><small data-i18n="boost.cycles">Boosts done</small><b id="boostCycles">0</b></div>
+                            <div class="bstat"><small data-i18n="boost.freed">Freed by booster</small><b id="boostFreed">0 MB</b></div>
+                            <div class="bstat"><small data-i18n="boost.ram">Free memory now</small><b id="boostRam">--</b></div>
+                            <div class="bstat"><small data-i18n="boost.uptime">Running for</small><b id="boostUptime">--</b></div>
+                            <div class="bstat"><small data-i18n="boost.last">Last boost</small><b id="boostLast">--</b></div>
+                            <div class="bstat"><small data-i18n="boost.prio">High CPU priority</small><b id="boostPrio">OFF</b></div>
+                            <div class="bstat"><small data-i18n="boost.plan">Power plan</small><b id="boostPlan">--</b></div>
+                            <div class="bstat"><small data-i18n="boost.nagle">Low latency (Nagle)</small><b id="boostNagle">OFF</b></div>
+                            <div class="bstat"><small data-i18n="boost.tray">Tray status</small><b id="boostTray">--</b></div>
+                        </div>
+                    </div>
+
+                    <div class="two-col">
+                        <div class="card">
+                            <div class="col-title" data-i18n="boost.does">WHAT THE BOOSTER DOES</div>
+                            <div class="bullet"><span class="ico" data-icon="check"></span><span data-i18n="boost.d1">Trims the working memory of every app (RAM free instantly).</span></div>
+                            <div class="bullet"><span class="ico" data-icon="check"></span><span data-i18n="boost.d2">Deletes temp files older than one hour — never your documents.</span></div>
+                            <div class="bullet"><span class="ico" data-icon="check"></span><span data-i18n="boost.d3">Flushes the DNS cache every few minutes so games connect fast.</span></div>
+                            <div class="bullet"><span class="ico" data-icon="check"></span><span data-i18n="boost.d4">Repeats forever — no timer, no expiry, free.</span></div>
+                        </div>
+                        <div class="card">
+                            <div class="col-title" data-i18n="boost.bg">BACKGROUND MODE</div>
+                            <div class="bullet"><span class="ico" data-icon="check"></span><span data-i18n="boost.b1">Keeps running after you close Zyon (hidden PowerShell worker).</span></div>
+                            <div class="bullet"><span class="ico" data-icon="check"></span><span data-i18n="boost.b2">Survives until you press "Stop" here or from the tray icon.</span></div>
+                            <div class="bullet"><span class="ico" data-icon="check"></span><span data-i18n="boost.b3">Shows its live status here whenever you come back.</span></div>
+                            <div class="bullet"><span class="ico" data-icon="check"></span><span data-i18n="boost.b4">Zero cost — it is just Windows PowerShell, already on your PC.</span></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ---------------------------------------------------- DIAGNOSIS -->
+                <section class="view" id="view-diagnosis">
+                    <div class="pill-row">
+                        <button class="pill active"><span class="ico" data-icon="gauge"></span><span data-i18n="diag.tabDiag">Diagnostics</span></button>
+                        <button class="pill" data-goto="home"><span class="ico" data-icon="home"></span><span data-i18n="diag.tabInfo">Info</span></button>
+                        <button class="pill" data-goto="benchmark"><span class="ico" data-icon="chart"></span><span data-i18n="diag.tabBench">Benchmark</span></button>
+                    </div>
+
+                    <div class="head-row">
+                        <div>
+                            <h2 data-i18n="diag.title">PC Diagnosis</h2>
+                            <p class="lead" id="diagLead">First analysis will run automatically.</p>
+                        </div>
+                        <div class="head-actions">
+                            <button class="btn-ghost small" id="btnAnalyze">
+                                <span class="ico" data-icon="refresh"></span>
+                                <span data-i18n="diag.again">Analyze again</span>
+                            </button>
+                            <button class="btn-white small" id="btnFixAll">
+                                <span class="ico" data-icon="spark"></span>
+                                <span data-i18n="diag.fixAll">Fix all</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="card grade-card">
+                        <div class="grade-cell big">
+                            <div class="grade-letter" id="gradeLetter">–</div>
+                            <div>
+                                <small data-i18n="diag.grade">Your PC grade</small>
+                                <b id="gradeText">Waiting…</b>
+                                <div class="grade-sub" id="gradeSub">--</div>
+                            </div>
+                        </div>
+                        <div class="grade-cell"><small data-i18n="diag.important">Important</small><b class="red" id="countImportant">0</b></div>
+                        <div class="grade-cell"><small data-i18n="diag.headsUp">Heads up</small><b class="amber" id="countHeadsUp">0</b></div>
+                        <div class="grade-cell"><small data-i18n="diag.upToDate">Up to date</small><b class="green" id="countOk">0</b></div>
+                    </div>
+
+                    <div class="strip" id="diagStrip">--</div>
+
+                    <div class="cols" id="diagCards"></div>
+
+                    <div class="foot-note" data-i18n="diag.foot">Every fix keeps the original value and can be undone in What changed.</div>
+
+                    <div class="progress-line"><i id="diagBar"></i></div>
+                    <div class="status-line" id="diagStatus"></div>
+                </section>
+
+                <!-- ---------------------------------------------------- BENCHMARK -->
+                <!-- ---------------------------------------------- DRIVERS -->
+                <section class="view" id="view-drivers">
+                    <div class="pill-row">
+                        <button class="pill active"><span class="ico" data-icon="chip"></span><span data-i18n="drv.tab">Driver updater</span><span class="chip-free small">FREE</span></button>
+                    </div>
+
+                    <div class="head-row">
+                        <div>
+                            <h2 data-i18n="drv.title">Driver updater</h2>
+                            <p class="lead" data-i18n="drv.lead">Live scan of GPU, chipset, audio, network, storage controllers and USB drivers — with one silent update and verify run.</p>
+                        </div>
+                        <div class="head-actions">
+                            <button class="btn-white small" id="btnDrvUpdate">
+                                <span class="ico" data-icon="download"></span>
+                                <span data-i18n="drv.updateAll">Update &amp; verify all</span>
+                            </button>
+                            <button class="btn-ghost small" id="btnDrvScan">
+                                <span class="ico" data-icon="refresh"></span>
+                                <span data-i18n="drv.scan">Scan again</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="drv-counts">
+                        <div class="dcard"><b id="drvOk">0</b><small data-i18n="drv.ok">Up to date</small></div>
+                        <div class="dcard warn"><b id="drvUpdate">0</b><small data-i18n="drv.upd">Update available</small></div>
+                        <div class="dcard bad"><b id="drvCritical">0</b><small data-i18n="drv.crit">Critical</small></div>
+                    </div>
+
+                    <div class="progress-line">
+                        <div class="bar"><i id="drvBar"></i></div>
+                        <small id="drvStatus">--</small>
+                    </div>
+
+                    <div class="card drv-card">
+                        <div class="drv-head">
+                            <span data-i18n="drv.device">Device</span>
+                            <span data-i18n="drv.current">Current</span>
+                            <span data-i18n="drv.latest">Latest</span>
+                            <span data-i18n="drv.status">Status</span>
+                        </div>
+                        <div id="drvRows"></div>
+                    </div>
+
+                    <div class="card">
+                        <div class="col-title" data-i18n="drv.console">Live status console</div>
+                        <div class="console" id="drvConsole"></div>
+                    </div>
+
+                    <p class="muted" data-i18n="drv.note">Zyon uses Windows' own driver servicing (Windows Update + pnputil): nothing is downloaded from third-party sites, and every step is logged above.</p>
+                </section>
+
+                <section class="view" id="view-benchmark">
+                    <div class="pill-row">
+                        <button class="pill active"><span class="ico" data-icon="chart"></span><span data-i18n="bench.tab">Benchmark</span></button>
+                    </div>
+
+                    <div class="head-row">
+                        <div>
+                            <h2 data-i18n="bench.title">Benchmark</h2>
+                            <p class="lead" data-i18n="bench.lead">A real test of your CPU, memory and disk. Run it again after optimizing to compare.</p>
+                        </div>
+                        <div class="head-actions">
+                            <button class="btn-white small" id="btnBench">
+                                <span class="ico" data-icon="chart"></span>
+                                <span data-i18n="bench.start">Start benchmark</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="card bench-card">
+                        <div class="bench-top">
+                            <div class="bench-score">
+                                <small data-i18n="bench.score">SCORE</small>
+                                <b id="benchScore">--</b>
+                                <span id="benchNote" data-i18n="bench.note">Not measured yet</span>
+                            </div>
+                            <div class="bench-cells" id="benchGrid"></div>
+                        </div>
+                        <canvas id="benchWave" class="bench-wave" width="880" height="120"></canvas>
+                    </div>
+
+                    <div class="progress-line"><i id="benchBar"></i></div>
+                    <div class="status-line" id="benchStatus"></div>
+                </section>
+
+                <!-- ---------------------------------------------------- CHANGED -->
+                <section class="view" id="view-changed">
+                    <div class="head-row">
+                        <div>
+                            <h2 data-i18n="chg.title">What changed</h2>
+                            <p class="lead" data-i18n="chg.lead">Every change Zyon makes is listed here — and can be undone.</p>
+                        </div>
+                        <div class="head-actions">
+                            <button class="btn-ghost small" id="btnClearHistory" data-i18n="chg.clear">Clear list</button>
+                        </div>
+                    </div>
+
+                    <div class="card" id="historyCard"><div id="historyList"></div></div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- cursor spotlight -->
+    <div class="spotlight" id="spotlight"></div>
+
+    <div id="toasts"></div>
+
+    <div class="modal-mask hidden" id="modal">
+        <div class="modal">
+            <h4 id="modalTitle">Title</h4>
+            <p id="modalBody">Body</p>
+            <div class="modal-actions">
+                <button class="btn-ghost small" id="modalCancel" data-i18n="common.cancel">Cancel</button>
+                <button class="btn-white small" id="modalOk" data-i18n="common.ok">Continue</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="text/javascript" src="ui/app.js"></script>
+</body>
+</html>
