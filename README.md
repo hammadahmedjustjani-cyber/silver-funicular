@@ -33,6 +33,17 @@ network tweaks, 30 one-click Windows fixes — aur har cheez revertible.
 
 Khud build karna ho to `Build EXE.bat` chalayein (Python + `pip install pyinstaller` chahiye).
 
+**Agar exe kuch na kare / window na khule** — ab version 3.0.1 mein app chup-chaap
+band nahi hoti, magar phir bhi diagnose karna ho to:
+
+| Step | Kya karein |
+|---|---|
+| 1 | `Zyoon-debug.exe --selftest` chalayein (Command Prompt mein). Har check ka result aata hai aur `RESULT: PASS/FAIL` — wahi line humein bhej dein. |
+| 2 | Logs dekhein: `%LOCALAPPDATA%\Zyoon\logs\` → `startup.log` (har step ka breadcrumb), `crash.log`, `selftest.txt` |
+| 3 | Window na khule to `Zyoon.exe --no-browser` ke baad khud browser mein `http://127.0.0.1:8090` kholein |
+| 4 | Port busy ho to `Zyoon.exe --port 8091` use karein |
+| 5 | UAC par **No** dabaya ho to app limited mode mein chalti hai (kuch tweaks band rehte hain) — dobara **Yes** ke sath chalayein |
+
 ---
 
 ## 1. Quick start from source (2 minutes)
