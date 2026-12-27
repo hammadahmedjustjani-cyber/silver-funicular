@@ -39,11 +39,41 @@ def ui_candidates() -> list[str]:
     return out
 
 
+_UI_CACHE: dict = {}
+
+
+def _search_tree(root: str, limit: int = 4000) -> str:
+    """Last resort: walk the bundle looking for the folder that holds the GUI files.
+    Costs a few milliseconds and saves the user from a blank window."""
+    if not root or not os.path.isdir(root):
+        return ""
+    seen = 0
+    for base, dirs, files in os.walk(root):
+        seen += 1
+        if seen > limit:
+            break
+        lower = [f.lower() for f in files]
+        if "index.html" in lower and ("app.js" in lower or "app.css" in lower):
+            return base
+        dirs[:] = [d for d in dirs if d not in ("__pycache__", "node_modules", ".git")]
+    return ""
+
+
 def ui_root() -> str:
-    """The first candidate that really contains index.html (falls back to config)."""
+    """The folder that really contains the GUI, wherever this build put it."""
+    known = _UI_CACHE.get("root")
+    if known and os.path.isfile(os.path.join(known, "index.html")):
+        return known
     for cand in ui_candidates():
         if os.path.isfile(os.path.join(cand, "index.html")):
+            _UI_CACHE["root"] = cand
             return cand
+    for root in (getattr(sys, "_MEIPASS", "") or "", os.path.dirname(os.path.abspath(sys.executable)),
+                 config.ROOT):
+        found = _search_tree(root)
+        if found:
+            _UI_CACHE["root"] = found
+            return found
     return UI
 
 

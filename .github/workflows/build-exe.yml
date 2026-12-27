@@ -205,6 +205,19 @@ jobs:
               $uiText = $ui.Content
               if ($uiText.Length -gt 700) { $uiText = $uiText.Substring(0, 700) }
               Write-Output "::notice title=ui-resolution::$uiText"
+              # does the GUI exist anywhere inside the running bundle?
+              $mp = ($ui.Content | ConvertFrom-Json).meipass
+              if ($mp -and (Test-Path $mp)) {
+                $found = Get-ChildItem -Path $mp -Recurse -Filter "index.html" -ErrorAction SilentlyContinue |
+                           Select-Object -First 5 -ExpandProperty FullName
+                Write-Output "::notice title=index-html-in-bundle::$($mp) => $($found -join ' ; ')"
+                $uiDir = Join-Path $mp "zyoon\ui"
+                if (Test-Path $uiDir) {
+                  Write-Output "::notice title=ui-dir-listing::$((Get-ChildItem $uiDir -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name) -join ', ')"
+                } else {
+                  Write-Output "::notice title=ui-dir-listing::no zyoon\ui folder inside the bundle"
+                }
+              }
               Write-Output "::notice title=page-head::$($page.Content.Substring(0, [Math]::Min(240, $page.Content.Length)))"
               $head = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -Method Head -TimeoutSec 5 -UseBasicParsing
               $optCode = 0
