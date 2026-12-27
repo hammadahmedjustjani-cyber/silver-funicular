@@ -8,7 +8,7 @@ import tempfile
 
 APP_NAME = "Zyoon Optimizer"
 APP_SLUG = "zyoon-optimizer"
-VERSION = "3.0.1"
+VERSION = "3.0.2"
 BUILD = "2026.12"
 
 IS_WINDOWS = os.name == "nt"

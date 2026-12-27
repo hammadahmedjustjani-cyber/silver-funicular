@@ -114,8 +114,19 @@ jobs:
               $res = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/bootstrap" -TimeoutSec 5 -UseBasicParsing
               $json = $res.Content | ConvertFrom-Json
               $count = ($json.sections | ForEach-Object { $_.features.Count } | Measure-Object -Sum).Sum
-              $detail = "HTTP $($res.StatusCode) · $count features · ui $($json.app.version)"
-              if ($res.StatusCode -eq 200 -and $count -eq 76) { $ok = $true }
+
+              # the exact requests a browser/antivirus shim makes — none may answer 501
+              $ping = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/ping" -TimeoutSec 5 -UseBasicParsing
+              $head = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -Method Head -TimeoutSec 5 -UseBasicParsing
+              $optCode = 0
+              try {
+                Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -Method Options -TimeoutSec 5 -UseBasicParsing | Out-Null
+                $optCode = 200
+              } catch {
+                if ($_.Exception.Response) { $optCode = [int]$_.Exception.Response.StatusCode } else { $optCode = -1 }
+              }
+              $detail = "HTTP $($res.StatusCode) · $count features · ui $($json.app.version) · ping $($ping.StatusCode) · HEAD $($head.StatusCode) · OPTIONS $optCode"
+              if ($res.StatusCode -eq 200 -and $count -eq 76 -and $head.StatusCode -eq 200 -and $optCode -ne 501) { $ok = $true }
               break
             } catch {
               $detail = "$($_.Exception.Message)"
@@ -137,7 +148,7 @@ jobs:
         run: |
           Compress-Archive -Path app.py, zyoon, README.md, requirements.txt, "Start Zyoon.bat", `
             "Start Zyoon (debug console).bat", "Register autostart.bat", "Build EXE.bat", docs `
-            -DestinationPath dist/Zyoon-3.0.1-source.zip -Force
+            -DestinationPath dist/Zyoon-3.0.2-source.zip -Force
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -146,27 +157,27 @@ jobs:
           path: |
             dist/Zyoon.exe
             dist/Zyoon-debug.exe
-            dist/Zyoon-3.0.1-source.zip
+            dist/Zyoon-3.0.2-source.zip
           retention-days: 30
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.1
-          name: Zyoon Optimizer 3.0.1 (Windows x64)
+          tag_name: v3.0.2
+          name: Zyoon Optimizer 3.0.2 (Windows x64)
           files: |
             dist/Zyoon.exe
             dist/Zyoon-debug.exe
-            dist/Zyoon-3.0.1-source.zip
+            dist/Zyoon-3.0.2-source.zip
           fail_on_unmatched_files: true
           body: |
-            **Zyoon Optimizer 3.0.1** — silent, always-on Windows optimizer (76 tweaks).
+            **Zyoon Optimizer 3.0.2** — silent, always-on Windows optimizer (76 tweaks).
 
             | File | What it is |
             |---|---|
             | `Zyoon.exe` | Normal app. Double-click → UAC **Yes** → GUI opens. |
             | `Zyoon-debug.exe` | Console build. Same app, but shows errors. Run it if nothing happens. |
-            | `Zyoon-3.0.1-source.zip` | Full source (Python + GUI), no exe needed. |
+            | `Zyoon-3.0.2-source.zip` | Full source (Python + GUI), no exe needed. |
 
             **First run**
             1. `Zyoon.exe` (right-click → Run as administrator is fine too).
@@ -174,8 +185,22 @@ jobs:
             3. In the app: **Automation → Silent Windows auto-start** = ON.
             4. Closing the window keeps Zyoon in the system tray; double-click the tray icon to reopen.
 
-            **Nothing happens / it closes instantly?**
-            Run `Zyoon-debug.exe --selftest` — it prints exactly which part fails.
-            Logs: `%LOCALAPPDATA%\Zyoon\logs\startup.log`, `crash.log`, `selftest.txt`.
+            **Fixed in 3.0.2**
+            - The GUI window no longer shows *"HTTP ERROR 501 / This page isn't working"*.
+              Zyoon now answers `HEAD`/`OPTIONS`/any other verb properly instead of 501, opens
+              the window only after its own server answers `200`, launches the browser with
+              `--no-proxy-server` (so an antivirus/proxy web-shield can't intercept `127.0.0.1`),
+              and if the window still never reaches the server it tells you the exact address.
+            - Port guard: if **another program** (or a leftover copy) owns port 8090, Zyoon now
+              detects that it is not Zyoon and moves itself to the next free port instead of
+              showing a dead page.
+            - UAC/elevation fix from 3.0.1 kept: the elevated copy runs the exe itself, never a
+              temp script, and declining UAC no longer kills the app.
+            - `/api/bootstrap` can never 500 again because of one broken subsystem.
+
+            **Nothing happens / window shows an error?**
+            - `Zyoon-debug.exe --selftest` → prints exactly which part fails (`RESULT: PASS/FAIL`).
+            - `Zyoon-debug.exe --diag` → connection report: port, listener, HTTP status, proxy, browser.
+            - Logs: `%LOCALAPPDATA%\Zyoon\logs\startup.log`, `crash.log`, `selftest.txt`, `diag.txt`.
 
             Every change is backed up; **Safety → Restore Windows defaults** reverts all of it.

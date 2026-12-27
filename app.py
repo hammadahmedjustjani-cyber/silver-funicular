@@ -82,43 +82,156 @@ def find_browser() -> str | None:
     return None
 
 
-def open_ui_window(announce_failure: bool = False) -> bool:
-    url = f"http://127.0.0.1:{config.PORT}/"
-    browser = find_browser()
-    if browser:
-        profile = os.path.join(config.DATA_DIR, "webview")
-        try:
-            subprocess.Popen(
-                [browser, f"--app={url}", "--window-size=1280,860",
-                 f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
-                 "--disable-features=Translate,msEdgeSplitScreen"],
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-            stage("ui-window", browser)
-            return True
-        except OSError as exc:
-            stage("ui-window-failed", str(exc))
+def ui_url(host: str = "127.0.0.1") -> str:
+    """The address the GUI is served on — always the port we really bound."""
+    port = getattr(server, "BOUND_PORT", 0) or config.PORT
+    return f"http://{host}:{port}/"
+
+
+def http_get(url: str, timeout: float = 3.0) -> tuple[int, str]:
+    """GET that ignores the system proxy — an antivirus/proxy shim that intercepts
+    localhost is exactly what turns the app window into an "HTTP ERROR" page."""
+    import urllib.error
+    import urllib.request
+
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
+        with opener.open(url, timeout=timeout) as res:
+            return res.status, res.read(400).decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read(400).decode("utf-8", "replace")
+    except Exception as exc:  # noqa: BLE001
+        return 0, f"{type(exc).__name__}: {exc}"
+
+
+def zyoon_answers(port: int) -> bool:
+    """True only when the thing on that port is really Zyoon (and healthy)."""
+    import json as _json
+
+    code, body = http_get(f"http://127.0.0.1:{port}/api/ping", timeout=2.5)
+    if code == 200:
+        try:
+            data = _json.loads(body)
+            if str(data.get("app", {}).get("name", "")).lower().startswith("zyoon"):
+                return True
+        except ValueError:
+            pass
+    # an older Zyoon build has no /api/ping — recognise it by its bootstrap header
+    code, body = http_get(f"http://127.0.0.1:{port}/api/bootstrap", timeout=4)
+    return code == 200 and "zyoon" in body.lower()
+
+
+def find_free_port(start: int, tries: int = 25) -> int:
+    for port in range(start + 1, start + 1 + tries):
+        if not port_in_use(port):
+            return port
+    return start
+
+
+def _launch_app_window(browser: str, url: str) -> bool:
+    profile = os.path.join(config.DATA_DIR, "webview")
+    args = [browser, f"--app={url}", "--window-size=1280,880",
+            f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
+            # a proxy / AV web-shield between the window and 127.0.0.1 is what
+            # produces "HTTP ERROR 501" pages; this keeps the traffic strictly local
+            "--no-proxy-server", "--proxy-bypass-list=*",
+            "--disable-features=Translate,msEdgeSplitScreen,msEdgeSidebar",
+            "--disable-extensions"]
+    try:
+        subprocess.Popen(args, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        stage("ui-window", f"{os.path.basename(browser)} {url}")
+        return True
+    except OSError as exc:
+        stage("ui-window-failed", f"{exc}")
+        return False
+
+
+def _waited_for_hits(expect_hits: int, wait: float) -> bool:
+    import time as _time
+
+    deadline = _time.time() + wait
+    while _time.time() < deadline:
+        if server.hits() > expect_hits:
+            return True
+        _time.sleep(0.4)
+    return False
+
+
+def confirm_window(expect_hits: int, wait: float = 9.0) -> None:
+    """If the opened window never talks to us, fall back once more and then show the
+    address — the user must never be left with a dead "HTTP ERROR" page."""
+    if _waited_for_hits(expect_hits, wait):
+        stage("ui-window-confirmed", f"{server.hits() - expect_hits} request(s)")
+        return
+
+    # second chance: a plain browser tab, no dedicated profile, no app mode. Some
+    # machines have an Edge/AV policy that breaks the app-mode profile.
+    stage("ui-window-silent", "retrying with the default browser")
+    logbus.warn("The app window did not reach Zyoon — retrying in the default browser", "ui")
+    try:
+        url = ui_url()
         if config.IS_WINDOWS and hasattr(os, "startfile"):
             os.startfile(url)  # type: ignore[attr-defined]
         else:
             webbrowser.open(url)
-        stage("ui-browser-default", url)
-        return True
-    except Exception as exc:
-        stage("ui-open-failed", str(exc))
-        if announce_failure and config.IS_WINDOWS:
-            try:
-                import ctypes
+    except Exception as exc:  # noqa: BLE001
+        stage("ui-retry-failed", f"{exc}")
+    if _waited_for_hits(expect_hits, wait):
+        stage("ui-window-confirmed", "default browser reached the server")
+        return
+    logbus.error("No window reached the local server — see the dialog for the address", "ui")
+    if config.IS_WINDOWS:
+        try:
+            import ctypes
 
-                ctypes.windll.user32.MessageBoxW(
-                    None,
-                    "Zyoon is running in the background, but no browser could be opened.\n\n"
-                    f"Open this address manually:\n{url}\n\nThe tray icon is next to the clock.",
-                    "Zyoon Optimizer", 0x40)
-            except Exception:
-                pass
-        return False
+            ctypes.windll.user32.MessageBoxW(
+                None,
+                "Zyoon is running, but the window could not load.\n\n"
+                f"Open this address in your browser:\n{ui_url()}\n\n"
+                "If your browser shows an error, another program is blocking localhost — "
+                "the tray icon (next to the clock) can open the window again.\n\n"
+                f"Logs: {config.LOG_DIR}",
+                "Zyoon Optimizer", 0x30)
+        except Exception:
+            pass
+
+
+def open_ui_window(announce_failure: bool = False) -> bool:
+    """Opens the GUI. Verifies the server first, then proves the window reached it."""
+    code, body = http_get(ui_url() + "api/bootstrap")
+    expect = server.hits()
+    if code != 200:
+        stage("ui-selfcheck-failed", f"HTTP {code} {body[:120]}")
+        logbus.error(f"Local server did not answer (HTTP {code}): {body[:160]}", "ui")
+    browser = find_browser()
+    if browser and _launch_app_window(browser, ui_url()):
+        threading.Thread(target=confirm_window, args=(expect,), daemon=True).start()
+        return True
+    # no Chromium browser found — hand it to the default browser
+    for host in ("127.0.0.1", "localhost"):
+        url = ui_url(host)
+        try:
+            if config.IS_WINDOWS and hasattr(os, "startfile"):
+                os.startfile(url)  # type: ignore[attr-defined]
+            else:
+                webbrowser.open(url)
+            stage("ui-browser-default", url)
+            threading.Thread(target=confirm_window, args=(expect,), daemon=True).start()
+            return True
+        except Exception as exc:  # noqa: BLE001
+            stage("ui-open-failed", f"{host}: {exc}")
+    if announce_failure and config.IS_WINDOWS:
+        try:
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(
+                None,
+                "Zyoon is running in the background, but no browser could be opened.\n\n"
+                f"Open this address manually:\n{ui_url()}\n\nThe tray icon is next to the clock.",
+                "Zyoon Optimizer", 0x40)
+        except Exception:
+            pass
+    return False
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -362,6 +475,33 @@ def run_selftest() -> int:
 
     probe("local server + API", http_probe, limit=25)
 
+    def verbs_probe():
+        """Chromium/AV shims probe with HEAD and other verbs — a 501 there is shown to
+        the user as a blank "HTTP ERROR 501" page instead of the app."""
+        import http.client
+
+        test_port = 18098
+        httpd = server.serve(test_port)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            seen = {}
+            for verb in ("HEAD", "OPTIONS", "PUT"):
+                conn = http.client.HTTPConnection("127.0.0.1", test_port, timeout=6)
+                conn.request(verb, "/")
+                res = conn.getresponse()
+                res.read()
+                seen[verb] = res.status
+                conn.close()
+            assert seen["HEAD"] == 200, seen
+            assert 501 not in seen.values(), seen
+            assert zyoon_answers(test_port), "self-identification failed"
+            return " · ".join(f"{k} {v}" for k, v in seen.items())
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    probe("http verbs", verbs_probe, limit=25)
+
     def tray_probe():
         from zyoon.tray import Tray
 
@@ -407,6 +547,82 @@ def run_selftest() -> int:
     return 0 if ok else 1
 
 
+def run_diag() -> int:
+    """`Zyoon.exe --diag` — one screen that answers "why does the window not load?"."""
+    import platform
+    import subprocess
+
+    lines = [f"Zyoon {config.VERSION} connection report", "=" * 46,
+             f"time       : {time.strftime('%Y-%m-%d %H:%M:%S')}",
+             f"windows    : {platform.platform()}",
+             f"frozen exe : {is_frozen()}",
+             f"admin      : {config.is_admin()}",
+             f"data dir   : {config.DATA_DIR}",
+             f"ui folder  : {config.UI_DIR}  (index.html: "
+             f"{os.path.isfile(os.path.join(config.UI_DIR, 'index.html'))})",
+             f"host/port  : {config.HOST}:{config.PORT}",
+             f"url        : {ui_url()}",
+             f"browser    : {find_browser() or 'none found — default browser used'}",
+             f"port busy  : {port_in_use(config.PORT)}"]
+
+    if config.IS_WINDOWS:
+        try:
+            lines.append("system proxy: " + str(urllib_proxies()))
+        except Exception as exc:  # noqa: BLE001
+            lines.append(f"system proxy: unknown ({exc})")
+        try:
+            net = subprocess.run(["netstat", "-ano"], capture_output=True, text=True,
+                                 timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            hits = [ln.strip() for ln in net.stdout.splitlines() if f":{config.PORT}" in ln]
+            lines.append("listener    : " + ("; ".join(hits[:4]) if hits else "nothing on that port"))
+        except Exception as exc:  # noqa: BLE001
+            lines.append(f"listener    : netstat failed ({exc})")
+
+    if port_in_use(config.PORT):
+        code, body = http_get(ui_url() + "api/bootstrap")
+        lines.append(f"GET /api/bootstrap → HTTP {code}")
+        lines.append(f"answers as Zyoon   → {zyoon_answers(config.PORT)}")
+        if code != 200:
+            lines.append(f"body: {str(body)[:300]}")
+        code2, _ = http_get(ui_url() + "api/state")
+        lines.append(f"GET /api/state     → HTTP {code2}")
+    else:
+        lines.append("Zyoon is not running right now — start Zyoon.exe, then run --diag again")
+
+    try:
+        log_tail = logbus.tail(12)
+    except Exception:  # noqa: BLE001
+        log_tail = []
+    if log_tail:
+        lines.append("")
+        lines.append("last log lines:")
+        for entry in log_tail:
+            text = entry.get("text") if isinstance(entry, dict) else str(entry)
+            lines.append("  " + str(text)[:160])
+
+    report = "\n".join(lines)
+    print(report, flush=True)
+    try:
+        with open(os.path.join(config.LOG_DIR, "diag.txt"), "w", encoding="utf-8") as fh:
+            fh.write(report + "\n")
+    except OSError:
+        pass
+    if config.IS_WINDOWS:
+        try:
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(None, report, "Zyoon connection report", 0x40)
+        except Exception:
+            pass
+    return 0
+
+
+def urllib_proxies() -> dict:
+    import urllib.request
+
+    return urllib.request.getproxies()
+
+
 def crash_report(exc: BaseException):
     """A --windowed exe has no console: keep the traceback on disk + show a box."""
     import traceback
@@ -438,6 +654,7 @@ def main():
     parser.add_argument("--no-tray", action="store_true")
     parser.add_argument("--elevated", action="store_true")
     parser.add_argument("--selftest", action="store_true", help="verify the bundle and exit")
+    parser.add_argument("--diag", action="store_true", help="write a connection report and exit")
     args, _unknown = parser.parse_known_args()   # never die on a stray argument
     config.PORT = args.port
 
@@ -447,13 +664,26 @@ def main():
     if args.selftest:
         return sys.exit(run_selftest())
 
-    # already running? just bring up the window
+    if args.diag:
+        return sys.exit(run_diag())
+
+    # something already on the port?
     if port_in_use(args.port):
-        logbus.info("Zyoon is already running — opening the existing window", "app")
-        stage("already-running", f"port {args.port}")
-        if not args.daemon and not args.no_browser:
-            open_ui_window(announce_failure=True)
-        return
+        if zyoon_answers(args.port):
+            logbus.info("Zyoon is already running — opening the existing window", "app")
+            stage("already-running", f"port {args.port}")
+            config.PORT = args.port
+            server.BOUND_PORT = args.port
+            if not args.daemon and not args.no_browser:
+                open_ui_window(announce_failure=True)
+            return
+        # a foreign program (or a half-dead leftover) owns this port: it would answer
+        # the app window with someone else's page — move to a port of our own
+        spare = find_free_port(args.port)
+        stage("port-foreign", f"port {args.port} is not Zyoon → using {spare}")
+        logbus.warn(f"Port {args.port} is used by another program — Zyoon switched to {spare}", "app")
+        args.port = spare
+        config.PORT = spare
 
     # hand over to an elevated copy when launched from an explorer double-click
     if not args.daemon and config.IS_WINDOWS and not config.is_admin():
@@ -470,7 +700,12 @@ def main():
     except OSError as exc:
         stage("port-error", str(exc))
         raise
-    logbus.ok(f"{config.APP_NAME} {config.VERSION} started · port {args.port}", "app")
+    config.PORT = getattr(server, "BOUND_PORT", 0) or args.port
+    logbus.ok(f"{config.APP_NAME} {config.VERSION} started · {ui_url()}", "app")
+    code, body = http_get(ui_url() + "api/bootstrap")
+    stage("selfcheck", f"HTTP {code} ({(body[:90] if isinstance(body, str) else '')})")
+    if code != 200:
+        logbus.error(f"Local server self-check failed: HTTP {code} {str(body)[:160]}", "app")
     logbus.info(f"Mode: {config.runtime_mode()} · admin: {config.is_admin()} · frozen: {is_frozen()}", "app")
     stage("server-up", f"port {args.port} mode={config.runtime_mode()}")
 

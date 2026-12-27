@@ -134,6 +134,25 @@ def insights() -> list[dict]:
 
 
 # ────────────────────────────────────────────────────────────────────────────
+# lightweight request bookkeeping: the launcher uses it to prove that the browser
+# window actually reached this server (a foreign/AV-intercepted page never will)
+HITS = 0
+HITS_LOCK = threading.Lock()
+BOUND_PORT = 0
+
+
+def note_hit() -> None:
+    global HITS
+    with HITS_LOCK:
+        HITS += 1
+
+
+def hits() -> int:
+    with HITS_LOCK:
+        return HITS
+
+
+# ────────────────────────────────────────────────────────────────────────────
 class Handler(BaseHTTPRequestHandler):
     server_version = "Zyoon/" + config.VERSION
     protocol_version = "HTTP/1.1"
@@ -189,7 +208,31 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     # ── routes ──────────────────────────────────────────────────────────
+    def do_HEAD(self):
+        """Chromium and some antivirus shims probe with HEAD; without this Python
+        answers 501 and the app window shows "HTTP ERROR 501"."""
+        note_hit()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+    def __getattr__(self, name):
+        # Any other verb (OPTIONS, CONNECT, PUT…) gets a polite 405 instead of the
+        # stock 501 that Chromium renders as a blank error page.
+        if name.startswith("do_"):
+            def _unsupported(*_a, **_kw):
+                note_hit()
+                try:
+                    self._json({"ok": False, "error": f"method {name[3:]} not supported"}, 405)
+                except Exception:
+                    pass
+            return _unsupported
+        raise AttributeError(name)
+
     def do_GET(self):
+        note_hit()
         url = urlparse(self.path)
         path, qs = url.path, parse_qs(url.query)
         try:
@@ -203,6 +246,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": str(exc)}, 500)
 
     def do_POST(self):
+        note_hit()
         url = urlparse(self.path)
         payload = self._body()
         try:
@@ -213,6 +257,12 @@ class Handler(BaseHTTPRequestHandler):
 
     # ── GET api ─────────────────────────────────────────────────────────
     def _api_get(self, path: str, qs: dict):
+        if path == "/api/ping":
+            # tiny, fast identity check — used before opening the window and by
+            # the port-conflict guard to tell Zyoon apart from other software
+            return self._json({"ok": True, "app": {"name": config.APP_NAME,
+                                                   "version": config.VERSION},
+                               "pid": os.getpid()})
         if path == "/api/bootstrap":
             return self._json(bootstrap())
         if path == "/api/metrics":
@@ -430,9 +480,11 @@ def _flush_network(job):
 
 
 def serve(port: int | None = None) -> ThreadingHTTPServer:
+    global BOUND_PORT
     port = port or config.PORT
     httpd = ThreadingHTTPServer((config.HOST, port), Handler)
     httpd.daemon_threads = True
+    BOUND_PORT = httpd.server_address[1]
     return httpd
 
 
