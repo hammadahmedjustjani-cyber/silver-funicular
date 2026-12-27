@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zyon PC Optimizer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ============================================================ titlebar -->
+  <header class="titlebar" id="titlebar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="brand-name">ZYON</span>
+      <span class="brand-sub">PC OPTIMIZER</span>
+    </div>
+
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-view="smart">Smart</button>
+      <button class="tab" data-view="drivers">Driver Updater</button>
+      <button class="tab" data-view="booster">Unlimited Booster</button>
+    </nav>
+
+    <div class="top-right">
+      <div class="status-pill" id="boostPill">
+        <span class="dot"></span>
+        <span id="boostPillText">Booster: OFF</span>
+      </div>
+      <button class="win-btn" id="btnMin" title="Minimize to tray">&#8211;</button>
+      <button class="win-btn close" id="btnClose" title="Hide to tray">&#10005;</button>
+    </div>
+  </header>
+
+  <div class="shell">
+
+    <!-- =========================================================== sidebar -->
+    <aside class="sidebar">
+      <button class="rail active" data-view="smart" data-tip="Smart">
+        <svg viewBox="0 0 24 24"><path d="M13 2.5L5.5 13H11l-1 8.5L18.5 11H13z"/></svg>
+      </button>
+      <button class="rail" data-view="drivers" data-tip="Driver Updater">
+        <svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><rect x="9.8" y="9.8" width="4.4" height="4.4" rx="1"/><path d="M10 3v3.5M14 3v3.5M10 17.5V21M14 17.5V21M3 10h3.5M3 14h3.5M17.5 10H21M17.5 14H21"/></svg>
+      </button>
+      <button class="rail" data-view="booster" data-tip="Unlimited Booster">
+        <svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5"/><path d="M12 12l5.5-5.5"/><path d="M17 3.5h3.5V7"/></svg>
+      </button>
+
+      <div class="rail-bottom">
+        <button class="rail" id="railQuit" data-tip="Quit Zyon">
+          <svg viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- =========================================================== content -->
+    <main class="content">
+
+      <!-- ------------------------------------------------------- SMART -->
+      <section class="view active" id="view-smart">
+
+        <div class="smart-head">
+          <span class="badge-pill" id="smartPill">SMART OPTIMIZATION</span>
+          <h1 id="smartTitle">Let Zyon take care of everything.</h1>
+          <p class="sub" id="smartSub">One click and Zyon checks six areas of your PC, then shows you exactly what can be improved.</p>
+        </div>
+
+        <div class="smart-grid">
+
+          <aside class="side-card">
+            <div class="card-title">WHAT WE ARE CHECKING</div>
+            <div class="check-list" id="checkList">
+              <div class="check-row" data-area="System"><span class="tick"></span><span>System</span></div>
+              <div class="check-row" data-area="Processor"><span class="tick"></span><span>Processor</span></div>
+              <div class="check-row" data-area="Memory"><span class="tick"></span><span>Memory</span></div>
+              <div class="check-row" data-area="Storage"><span class="tick"></span><span>Storage</span></div>
+              <div class="check-row" data-area="Graphics card"><span class="tick"></span><span>Graphics card</span></div>
+              <div class="check-row" data-area="Processes"><span class="tick"></span><span>Processes and services</span></div>
+            </div>
+          </aside>
+
+          <div class="stage">
+            <canvas id="radar" width="300" height="300"></canvas>
+            <div class="stage-caption">
+              <div class="percent" id="scanPercent">0%</div>
+              <div class="areas" id="scanAreas">Ready to analyze</div>
+            </div>
+            <button class="btn-primary" id="btnAnalyze">Analyze my PC</button>
+          </div>
+
+          <aside class="side-card">
+            <div class="card-title">FOUND ON YOUR PC</div>
+            <div class="spec-list" id="specList">
+              <div class="spec-row"><span>Processor</span><b id="specCpu">--</b></div>
+              <div class="spec-row"><span>Memory</span><b id="specRam">--</b></div>
+              <div class="spec-row"><span>Graphics</span><b id="specGpu">--</b></div>
+              <div class="spec-row"><span>System disk</span><b id="specDisk">--</b></div>
+              <div class="spec-row"><span>Windows</span><b id="specOs">--</b></div>
+              <div class="spec-row"><span>Processes now</span><b id="specProc">--</b></div>
+            </div>
+          </aside>
+
+        </div>
+      </section>
+
+      <!-- ----------------------------------------------------- DRIVERS -->
+      <section class="view" id="view-drivers">
+        <div class="view-head">
+          <div>
+            <span class="badge-pill">DRIVER UPDATER</span>
+            <h1>Drivers, kept honest.</h1>
+            <p class="sub">Signed PnP drivers for GPU, chipset, audio and network — scanned from Windows itself.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn-primary small" id="btnDrvUpdate">Update &amp; verify all</button>
+            <button class="btn-ghost small" id="btnDrvScan">Scan again</button>
+          </div>
+        </div>
+
+        <div class="count-row">
+          <div class="count-card"><b id="drvOk">0</b><small>Up to date</small></div>
+          <div class="count-card"><b id="drvUpdate">0</b><small>Update available</small></div>
+          <div class="count-card"><b id="drvCritical">0</b><small>Critical</small></div>
+        </div>
+
+        <div class="card table-card">
+          <div class="table-head">
+            <span>Device</span><span>Current</span><span>Latest</span><span>Status</span>
+          </div>
+          <div id="drvRows"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">LIVE CONSOLE</div>
+          <div class="console" id="drvConsole"></div>
+        </div>
+      </section>
+
+      <!-- ----------------------------------------------------- BOOSTER -->
+      <section class="view" id="view-booster">
+        <div class="view-head">
+          <div>
+            <span class="badge-pill">UNLIMITED BOOSTER</span>
+            <h1>No timer. No expiry.</h1>
+            <p class="sub">Switch it on and it keeps working in the background — even when this window is closed to the tray.</p>
+          </div>
+        </div>
+
+        <div class="booster-grid">
+          <div class="card booster-card">
+            <div class="booster-top">
+              <span class="booster-label">Background booster</span>
+              <button class="switch" id="boostSwitch" role="switch" aria-checked="false"><i></i></button>
+            </div>
+            <div class="timer" id="boostTimer">00:00:00</div>
+            <div class="timer-sub" id="boostTimerSub">Runs until you turn it off</div>
+            <div class="btn-row">
+              <button class="btn-primary" id="btnBoostToggle">Turn on background booster</button>
+            </div>
+            <div class="status-line" id="boostStatus"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">WHILE IT IS ON</div>
+            <div class="metric"><span>RAM freed</span><b id="boostFreed">0 MB</b></div>
+            <div class="metric"><span>RAM free now</span><b id="boostRamNow">--</b></div>
+            <div class="metric"><span>CPU priority</span><b id="boostPrio">--</b></div>
+            <div class="metric"><span>Power plan</span><b id="boostPlan">--</b></div>
+            <div class="metric"><span>Boost cycles</span><b id="boostCycles">0</b></div>
+            <div class="metric"><span>Tray</span><b id="boostTray">Hidden when closed</b></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">WHAT IT DOES (REAL, NO FAKE NUMBERS)</div>
+          <div class="bullet">Trims the working set of every background process with <code>EmptyWorkingSet</code>.</div>
+          <div class="bullet">Puts the foreground app or game on high CPU priority.</div>
+          <div class="bullet">Switches Windows to the Ultimate / High performance power plan.</div>
+          <div class="bullet">Repeats forever — there is no time limit anywhere in the code.</div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- =============================================================== footer -->
+  <footer class="app-foot">
+    <span>Creator: <b>Hammad</b></span>
+    <span class="foot-sep">·</span>
+    <span>100% free - no account, no trial, no ads</span>
+    <span class="foot-right">Zyon PC Optimizer v3.3</span>
+  </footer>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

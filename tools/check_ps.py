@@ -15,6 +15,10 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SEARCH_DIRS = [
+    os.path.join(ROOT, 'app', 'lib'),
+    os.path.join(ROOT, 'pyapp', 'ps'),
+]
 
 try:
     from tree_sitter import Language, Parser
@@ -46,7 +50,11 @@ def main():
     parser = build_parser()
     failed = False
 
-    for path in sorted(glob.glob(os.path.join(ROOT, 'app', 'lib', '*.ps1'))):
+    paths = []
+    for folder in SEARCH_DIRS:
+        paths.extend(sorted(glob.glob(os.path.join(folder, '*.ps1'))))
+
+    for path in paths:
         data = open(path, 'rb').read()
         tree = parser.parse(data)
         errors = []

@@ -13,6 +13,70 @@
 
 ---
 
+## Python build (v3.3) — `pyapp/`
+
+<p align="center">
+  <img src="docs/preview-pyapp.png" width="880" alt="Zyon PC Optimizer - Python build"><br>
+  <sub>left: idle · right: analysis in progress (the canvas is drawn live, these are renders of the same geometry)</sub>
+</p>
+
+Same app, rebuilt on **Python**: `pywebview` window, `psutil` for real hardware
+data, `pystray` for the tray, `Pillow` for the icon, and the UI in plain
+HTML5 Canvas + CSS3. Source lives in [`pyapp/`](pyapp) and it is the build that
+replaces the HTA version going forward (the 3.2 EXE in `release/` stays
+downloadable).
+
+**Zuroori: Python 3.10+**. `pyapp/run.bat` install webview/psutil/pystray/Pillow
+khud kar deta hai, phir:
+
+```bat
+cd pyapp
+run.bat                  :: ya:  python main.py
+build_exe.bat            :: single EXE  ->  pyapp\dist\ZyonPCOptimizer.exe
+```
+
+`build_exe.bat` PyInstaller ke sath `--uac-admin` manifest daal deta hai, is
+liye Windows sirf **ek normal UAC prompt** dikhata hai — manually *Run as
+administrator* karne ki zaroorat nahi. Window band karne par app **tray mein
+chali jati hai** (`pystray`), booster chalpta rehta hai; quit sirf tray menu se.
+
+### Locked canvas (no setting, no slider, no config)
+
+| Cheez | Value |
+|---|---|
+| Outer rings | `68 / 94 / 122 px`, 1px, `rgba(255,255,255,0.08)` |
+| 3D dotted sphere | radius `50px`, `22` lat/long rings, X tilt `0.42 rad`, white front dots + dimmed back dots |
+| Sphere speed | `0.0225 rad/frame` (1.5x) |
+| Orbiting badges | `26 × 26px`, radius `8`, orbit `94px`, `0.012 rad/frame` (1.5x), lit one by one |
+| Scan rays | `84` spiky rays, radius `56 → 80px`, pulsing |
+| Scan state machine | 6 areas → `0% … 100%` + `"X of 6 areas checked"` |
+
+### Palette (monochrome, locked)
+
+`#0A0A0D` background · 32px grid `rgba(255,255,255,0.028)` + radial vignette ·
+cards `#111115` with `1px rgba(255,255,255,0.07)` · text and buttons `#FFFFFF` ·
+secondary `#7E7E8A`. Zero coloured accents, zero gradients.
+
+### What the Python engine really does
+
+| Part | File | Real work |
+|---|---|---|
+| Hardware + specs | `core/sysinfo.py` | `psutil` memory/CPU/disk/processes + WMI CPU/GPU names |
+| Booster | `core/booster.py` | `EmptyWorkingSet()` on every process, `HIGH_PRIORITY_CLASS` on the foreground app, Ultimate Performance plan via `powercfg`, 15s loop, **no expiry** |
+| Drivers | `core/drivers.py` + `ps/drivers.ps1` | signed PnP scan (Display/System/MEDIA/Net), restore point → `pnputil /scan-devices` → Windows Update install → verify Code 0 + signatures → repair (clear stale INF cache, re-register, re-enumerate) |
+| Tray | `core/tray.py` | `pystray` icon + menu, close → hide, quit only from the menu |
+| Bridge | `main.py` | `js_api` methods the JS calls (`stats`, `booster_*`, `drivers_*`, window controls) |
+
+### Checks (any OS)
+
+```bash
+node tools/test_pyapp_ui.js       # simulated DOM + virtual clock: scan 0->100, badges, pill, views
+python3 tools/check_pyapp.py      # ids match, palette monochrome, locked values, python compiles
+PYTHONPATH=".cache/python:.cache/media" python3 tools/test_pyapp_core.py   # psutil/booster/driver-log engine
+```
+
+---
+
 ## Roman Urdu
 
 ### Yeh kya hai?
@@ -248,6 +312,8 @@ regenerated with `python3 tools/make-icon.py` (needs Pillow).
 ```bash
 node --check app/ui/app.js        # JS syntax
 node tools/smoke-test.js          # fake DOM: boots the HTA, clicks every screen / button
+node tools/test_pyapp_ui.js       # fake DOM for the Python build: canvas + scan state machine
+python3 tools/check_pyapp.py      # Python build: ids, palette, locked values, compile
 python3 tools/check_ps.py         # parses all PowerShell files (needs tree-sitter)
 ./build-exe.sh                    # cross-compiles the real Windows EXE
 ```
@@ -280,6 +346,22 @@ build-exe.bat            Windows build
 ZyoonFreeOptimizer.bat   portable launcher (no install)
 release/ZyonSetup.exe    the setup + tray launcher people download
 docs/KAAM-KA-TAREEQA.md  step-by-step explanation in Roman Urdu
+pyapp/                   Python build (pywebview)
+  main.py                window + js_api bridge + tray start + close-to-tray
+  core/sysinfo.py        psutil + WMI specs
+  core/booster.py        unlimited booster engine (EmptyWorkingSet / priority / powercfg)
+  core/drivers.py        driver service (streams ps/drivers.ps1 live log)
+  core/tray.py           pystray icon + menu
+  ps/drivers.ps1         signed PnP driver scan + update + repair pipeline
+  web/index.html         shell: titlebar, icon rail, Smart / Driver Updater / Unlimited Booster
+  web/style.css          locked monochrome theme (no colours, no gradients)
+  web/app.js             canvas radar (locked values) + all UI logic
+  requirements.txt       pywebview, psutil, pystray, Pillow
+  run.bat                install + run
+  build_exe.bat          PyInstaller one-file EXE with --uac-admin
+tools/test_pyapp_ui.js   headless UI/canvas test
+tools/check_pyapp.py     static checks for the Python build
+tools/test_pyapp_core.py engine tests (psutil / booster / driver log parser)
 ```
 
 ## How it works

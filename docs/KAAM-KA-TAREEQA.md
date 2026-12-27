@@ -1,8 +1,80 @@
-# Zyon Optimizer 3.2 — Kaam ka tareeqa (step by step)
+# Zyon Optimizer 3.2 / Python build 3.3 — Kaam ka tareeqa (step by step)
 
 Yeh document bilkul shuru se aakhir tak batata hai ke **setup EXE kaise chalana
-hai**, app **kaise kaam karti hai**, aur andar **code kya karta hai**.
+hai**, app **kaise kaam karti hai**, aur andar **code kya karta hai**. Section 0
+naya **Python build (`pyapp/`)** samjhata hai — usme circle animation ka poora
+hisaab bhi likha hai.
 Banane wala: **Hammad**. License: MIT — **sab ke liye free**.
+
+---
+
+## 0. Naya Python build (`pyapp/`) — 3.3
+
+3.2 wala HTA build jaisa hai waisa hi `release/` mein mojood hai. Saath hi ab
+**Python build** hai jo aage chal kar uski jagah le raha hai:
+**pywebview** window + **psutil** (asli hardware data) + **pystray** (tray) +
+**Pillow** (icon), aur UI **HTML5 Canvas + CSS3 + JS** mein.
+
+### Chalana (do tareeqe)
+
+1. **Seedha Python se** — Python 3.10+ install hona chahiye:
+   ```bat
+   cd pyapp
+   run.bat
+   ```
+   `run.bat` pehle check karta hai ke `pywebview, psutil, pystray, Pillow` hain
+   ya nahi; na hon to `pip install -r requirements.txt` khud chala deta hai,
+   phir `python main.py`.
+2. **Single EXE** banana:
+   ```bat
+   cd pyapp
+   build_exe.bat
+   ```
+   Ban jati hai `pyapp\dist\ZyonPCOptimizer.exe`. Ismein `--uac-admin` manifest
+   hai, is liye Windows **sirf ek normal UAC prompt** dikhata hai — kisi ko
+   manually *Run as administrator* nahi karna parta.
+
+### Window band karne par kya hota hai
+
+`btnClose` (X) par click → `Api.window_hide()` → window **tray mein chali jati
+hai**, booster **chalpta rehta hai** (koi timer nahi, koi auto-shutoff nahi).
+Wapas kholne ke liye tray icon par click. **Quit** sirf tray menu se:
+*Quit* → `Api.quit_app()` → booster stop → power plan wapas → `os._exit`.
+
+---
+
+## 0b. Circle animation (canvas) — step by step
+
+Yeh hissa sab se ahem hai, is liye poora calculate kiya gaya hai (koi slider
+nahi, koi setting nahi — values `web/app.js` ke `LOCKED` object mein fix hain):
+
+1. **Canvas** 300 × 300 (DPR ke hisaab se 2x sharp), centre `(150,150)`.
+2. **Teen ultra-thin rings** — radius `68`, `94`, `122`, stroke `1px`,
+   colour `rgba(255,255,255,0.08)`. Yeh scanner ke "orbit" hain.
+3. **3D dotted sphere** — radius `50`. `22` rings (11 latitude + 11 longitude)
+   par dots bichhaye jate hain; har frame `0.0225 rad` (1.5x) Y-rotation aur
+   `0.42 rad` X-tilt. `cos/sin` se projection hoti hai, `persp = 1/(1+z*0.3)`
+   se depth ka ehsaas. Aage wale dots **bright white (1.5px)**, peeche wale
+   **dim (0.9px)** — pehle back dots draw hote hain, phir front, is liye
+   sorting ki zaroorat nahi.
+4. **4 orbiting badges** — `26 × 26px`, radius `8`, `#111115` fill +
+   `rgba(255,255,255,0.18)` border, `94px` orbit par `0.012 rad/frame` ghoomte
+   hain. Andar CPU / RAM / Storage / GPU ke chhote vector icons hain (canvas se
+   draw, koi image nahi).
+5. **Analysis start** → `ANALYSIS IN PROGRESS` pill, heading
+   "Analyzing your PC", aur **84 spiky rays** radius `56 → 80` ke darmiyan
+   pulse karti hain (har ray ka length `sin(phase + i*0.42)` se).
+6. Saath saath har `25%` par ek badge **bright white** ho jata hai (0-25 pehla,
+   25-50 doosra…) — yani badges **sequentially** light hote hain.
+7. Neeche **0% → 100%** (bold white) aur **"X of 6 areas checked"** update hota
+   hai; 6 areas: System, Processor, Memory, Storage, Graphics card, Processes
+   and services. Left card ke 6 ticks usi waqt bharte hain.
+8. Scan ke baad right card mein **asli specs** (`psutil` + WMI) bharte hain:
+   CPU, RAM, GPU, system disk, Windows, processes.
+9. 3.2 second baad circle wapas idle ho jata hai (`0%`, "Ready to analyze") aur
+   sphere/badges be-rukawat ghoomte rehte hain.
+
+Har frame `requestAnimationFrame` se aata hai, is liye 60fps smooth hai.
 
 ---
 

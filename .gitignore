@@ -13,3 +13,10 @@ desktop.ini
 # app runtime settings (written next to the exe at runtime)
 app/zyoon-settings.ini
 app/zyoon-history.txt
+
+# python build (pyapp)
+__pycache__/
+*.pyc
+pyapp/build/
+pyapp/dist/
+pyapp/*.spec
