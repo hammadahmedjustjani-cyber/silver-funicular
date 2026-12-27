@@ -17,3 +17,6 @@ venv/
 build/
 dist/
 *.spec
+
+# release archives
+*.zip
