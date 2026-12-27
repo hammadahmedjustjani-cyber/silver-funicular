@@ -39,6 +39,7 @@ band nahi hoti, magar phir bhi diagnose karna ho to:
 | Step | Kya karein |
 |---|---|
 | 1 | `Zyoon-debug.exe --selftest` chalayein (Command Prompt mein). Har check ka result aata hai aur `RESULT: PASS/FAIL` — wahi line humein bhej dein. |
+| 1b | Agar window mein **HTTP ERROR** aaye: `Zyoon-debug.exe --diag` chalayein — port, listener, HTTP status, proxy aur browser ka poora report deta hai (`diag.txt` bhi banata hai). |
 | 2 | Logs dekhein: `%LOCALAPPDATA%\Zyoon\logs\` → `startup.log` (har step ka breadcrumb), `crash.log`, `selftest.txt` |
 | 3 | Window na khule to `Zyoon.exe --no-browser` ke baad khud browser mein `http://127.0.0.1:8090` kholein |
 | 4 | Port busy ho to `Zyoon.exe --port 8091` use karein |
