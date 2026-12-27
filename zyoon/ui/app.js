@@ -108,6 +108,8 @@ async function boot() {
 
 function applyBoot(data) {
   S.boot = data;
+  // keep the version visible in the window title so any screenshot identifies the build
+  if (data && data.app) document.title = `${data.app.name} ${data.app.version}`;
   S.sections = data.sections;
   S.flat = {};
   data.sections.forEach((sec) => sec.features.forEach((f) => { S.flat[f.id] = f; }));

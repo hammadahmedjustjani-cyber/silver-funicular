@@ -21,9 +21,9 @@ network tweaks, 30 one-click Windows fixes — aur har cheez revertible.
 
 ## 0. Ready-made EXE (no Python needed)
 
-**Download:** [`Zyoon.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v3.0.3/Zyoon.exe)
-· [`Zyoon-debug.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v3.0.3/Zyoon-debug.exe) (console build for troubleshooting)
-· [release page](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/tag/v3.0.3)
+**Download:** [`Zyoon.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v3.0.4/Zyoon.exe)
+· [`Zyoon-debug.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v3.0.4/Zyoon-debug.exe) (console build for troubleshooting)
+· [release page](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/tag/v3.0.4)
 (built automatically on a Windows runner by `.github/workflows/build-exe.yml`)
 
 1. `Zyoon.exe` download karein, kisi bhi folder mein rakhein.
@@ -33,7 +33,7 @@ network tweaks, 30 one-click Windows fixes — aur har cheez revertible.
 
 Khud build karna ho to `Build EXE.bat` chalayein (Python + `pip install pyinstaller` chahiye).
 
-**Agar exe kuch na kare / window na khule** — ab version 3.0.3 mein app chup-chaap
+**Agar exe kuch na kare / window na khule** — ab version 3.0.4 mein app chup-chaap
 band nahi hoti, magar phir bhi diagnose karna ho to:
 
 | Step | Kya karein |

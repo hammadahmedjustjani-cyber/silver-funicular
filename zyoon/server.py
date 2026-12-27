@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +16,78 @@ from .actions import DNS_PROFILES
 
 STORE = store.STORE
 UI = config.UI_DIR
+
+
+def ui_candidates() -> list[str]:
+    """Every place the GUI files could live: one-file temp bundle, onedir _internal,
+    next to the exe, or the source tree. A packaged build that put them elsewhere
+    used to answer "not found" — the window was blank and the app looked broken."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    exe_dir = os.path.dirname(os.path.abspath(sys.executable)) if getattr(sys, "frozen", False) else here
+    meipass = getattr(sys, "_MEIPASS", None) or ""
+    roots = [meipass, os.path.join(meipass, "_internal"), exe_dir,
+             os.path.join(exe_dir, "_internal"), config.ROOT, here,
+             os.path.dirname(here)]
+    out = []
+    for root in roots:
+        if not root:
+            continue
+        for rel in (("zyoon", "ui"), ("ui",)):
+            cand = os.path.normpath(os.path.join(root, *rel))
+            if cand not in out:
+                out.append(cand)
+    return out
+
+
+def ui_root() -> str:
+    """The first candidate that really contains index.html (falls back to config)."""
+    for cand in ui_candidates():
+        if os.path.isfile(os.path.join(cand, "index.html")):
+            return cand
+    return UI
+
+
+def ui_report() -> dict:
+    return {"version": config.VERSION, "frozen": bool(getattr(sys, "frozen", False)),
+            "meipass": getattr(sys, "_MEIPASS", ""), "config_ui": config.UI_DIR,
+            "in_use": ui_root(),
+            "candidates": [{"path": c, "index": os.path.isfile(os.path.join(c, "index.html"))}
+                           for c in ui_candidates()]}
+
+
+MISSING_UI_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Zyoon Optimizer</title><style>
+:root{color-scheme:dark}
+body{margin:0;height:100vh;display:grid;place-items:center;background:#0b0f14;color:#e6edf6;
+     font:15px/1.6 "Segoe UI",system-ui,sans-serif}
+.card{max-width:720px;padding:28px 32px;background:#121a24;border:1px solid #22303f;border-radius:14px}
+h1{margin:0 0 6px;font-size:19px;letter-spacing:.2px}
+p{margin:8px 0;color:#a9b8c9}
+code{background:#0b1119;border:1px solid #22303f;border-radius:6px;padding:1px 5px;color:#cfe3ff}
+ul{margin:6px 0 0;padding-left:18px;color:#a9b8c9;font-size:13px}
+.badge{display:inline-block;font-size:12px;color:#ffcf8f;border:1px solid #4a3a22;
+       background:#241a10;border-radius:999px;padding:2px 10px;margin-bottom:12px}
+</style></head><body><div class="card">
+<div class="badge">GUI files not found in this build</div>
+<h1>Zyoon is running, but its web files are missing.</h1>
+<p>The local server answered, so the background engine works — only the interface
+files (<code>index.html</code>, <code>app.js</code>, <code>app.css</code>) could not be located.</p>
+<p>Version <code>__VERSION__</code> · port <code>__PORT__</code> · admin <code>__ADMIN__</code></p>
+<p>Searched these folders:</p><ul>__PATHS__</ul>
+<p style="margin-top:14px">Fix: use the <b>folder build</b> (<code>Zyoon-…-folder.zip</code>) or re-download
+<code>Zyoon.exe</code> from the latest release. A self-test writes a full report to
+<code>%LOCALAPPDATA%\Zyoon\logs\selftest.txt</code>.</p>
+</div></body></html>"""
+
+
+def missing_ui_page() -> str:
+    info = ui_report()
+    rows = "".join(f"<li><code>{c['path']}</code> — {'found' if c['index'] else 'missing'}</li>"
+                   for c in info["candidates"])
+    return (MISSING_UI_PAGE.replace("__VERSION__", config.VERSION)
+            .replace("__PORT__", str(BOUND_PORT or config.PORT))
+            .replace("__ADMIN__", "yes" if config.is_admin() else "no")
+            .replace("__PATHS__", rows))
 
 
 def _changes(f: dict) -> list[str]:
@@ -179,10 +252,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def _file(self, rel: str):
-        safe = os.path.normpath(os.path.join(UI, rel.lstrip("/")))
-        if not safe.startswith(os.path.abspath(UI)) and not safe.startswith(UI):
+        root = ui_root()
+        safe = os.path.normpath(os.path.join(root, rel.lstrip("/")))
+        if not safe.startswith(os.path.abspath(root)):
             return self._text("forbidden", code=403)
         if not os.path.isfile(safe):
+            if rel in ("index.html", "", "/"):
+                # the window must never be a blank page with the word "not found"
+                return self._text(missing_ui_page(), "text/html; charset=utf-8")
             return self._text("not found", code=404)
         ctype = mimetypes.guess_type(safe)[0] or "application/octet-stream"
         if safe.endswith(".js"):
@@ -263,6 +340,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "app": {"name": config.APP_NAME,
                                                    "version": config.VERSION},
                                "pid": os.getpid()})
+        if path == "/api/ui":
+            return self._json({"ok": True, **ui_report()})
         if path == "/api/bootstrap":
             return self._json(bootstrap())
         if path == "/api/metrics":

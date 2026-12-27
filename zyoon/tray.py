@@ -114,7 +114,7 @@ class Tray:
         self._updater = None
         self.running = False
         self._icon = None
-        self._tip = "Zyoon Optimizer — daemon active"
+        self._tip = f"Zyoon Optimizer {config.VERSION} — daemon active"
 
     # ── public ──────────────────────────────────────────────────────────
     def start(self) -> bool:

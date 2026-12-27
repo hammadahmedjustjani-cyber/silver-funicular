@@ -597,6 +597,24 @@ def run_selftest() -> int:
 
     probe("local server + API", http_probe, limit=25)
 
+    def page_probe():
+        """The window loads "/" — if only the API works the user sees a blank page."""
+        test_port = 18097
+        httpd = server.serve(test_port)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            code, body = http_get(f"http://127.0.0.1:{test_port}/")
+            assert code == 200, f"HTTP {code}"
+            low = body.lower()
+            assert "zyoon" in low, "the served page does not mention Zyoon"
+            assert "not found" not in low, "the server answered 'not found' for the GUI page"
+            return f"HTTP {code} · {len(body)} bytes of HTML from {os.path.basename(server.ui_root())}"
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    probe("gui page", page_probe, limit=25)
+
     def verbs_probe():
         """Chromium/AV shims probe with HEAD and other verbs — a 501 there is shown to
         the user as a blank "HTTP ERROR 501" page instead of the app."""
@@ -676,8 +694,8 @@ def run_diag() -> int:
              f"frozen exe : {is_frozen()}",
              f"admin      : {config.is_admin()}",
              f"data dir   : {config.DATA_DIR}",
-             f"ui folder  : {config.UI_DIR}  (index.html: "
-             f"{os.path.isfile(os.path.join(config.UI_DIR, 'index.html'))})",
+             f"ui folder  : {server.ui_root()}  (index.html: "
+             f"{os.path.isfile(os.path.join(server.ui_root(), 'index.html'))})",
              f"host/port  : {config.HOST}:{config.PORT}",
              f"url        : {ui_url()}",
              f"browser    : {find_browser() or 'none found — default browser used'}",
@@ -696,7 +714,17 @@ def run_diag() -> int:
         except Exception as exc:  # noqa: BLE001
             lines.append(f"listener    : netstat failed ({exc})")
 
+    try:
+        for cand in server.ui_candidates():
+            lines.append(f"ui candidate: {cand}  index={os.path.isfile(os.path.join(cand, 'index.html'))}")
+    except Exception:  # noqa: BLE001
+        pass
+
     if port_in_use(config.PORT):
+        page_code, page_body = http_get(ui_url())
+        lines.append(f"GET /              → HTTP {page_code} ({len(page_body)} bytes)")
+        if page_code == 200 and "not found" in page_body.lower():
+            lines.append("  !! the server has no GUI files — use the folder build")
         code, body = http_get(ui_url() + "api/bootstrap")
         lines.append(f"GET /api/bootstrap → HTTP {code}")
         lines.append(f"answers as Zyoon   → {zyoon_answers(config.PORT)}")

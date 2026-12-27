@@ -135,7 +135,7 @@ jobs:
             --hidden-import winreg `
             app.py
           Copy-Item "Check Zyoon.bat" "dist_folder\Zyoon\" -Force
-          Compress-Archive -Path "dist_folder\Zyoon" -DestinationPath "dist\Zyoon-3.0.3-folder.zip" -Force
+          Compress-Archive -Path "dist_folder\Zyoon" -DestinationPath "dist\Zyoon-3.0.4-folder.zip" -Force
 
       - name: Prove the folder build starts
         shell: pwsh
@@ -150,8 +150,11 @@ jobs:
             Start-Sleep -Seconds 2
             try {
               $res = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/ping" -TimeoutSec 5 -UseBasicParsing
-              $detail = "HTTP $($res.StatusCode) · $($res.Content)"
-              if ($res.StatusCode -eq 200) { $ok = $true }
+              $page = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -TimeoutSec 5 -UseBasicParsing
+              $js = Invoke-WebRequest -Uri "http://127.0.0.1:$port/app.js" -TimeoutSec 5 -UseBasicParsing
+              $detail = "HTTP $($res.StatusCode) · page $($page.Content.Length) bytes · app.js $($js.Content.Length) bytes · $($res.Content)"
+              if ($res.StatusCode -eq 200 -and $page.Content -match "Zyoon" -and
+                  $page.Content -notmatch "GUI files not found" -and $js.Content.Length -gt 1000) { $ok = $true }
               break
             } catch {
               $detail = "$($_.Exception.Message)"
@@ -196,6 +199,8 @@ jobs:
 
               # the exact requests a browser/antivirus shim makes — none may answer 501
               $ping = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/ping" -TimeoutSec 5 -UseBasicParsing
+              $page = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -TimeoutSec 5 -UseBasicParsing
+              $pageOk = ($page.Content -match "Zyoon") -and ($page.Content -notmatch "not found")
               $head = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -Method Head -TimeoutSec 5 -UseBasicParsing
               $optCode = 0
               try {
@@ -204,8 +209,8 @@ jobs:
               } catch {
                 if ($_.Exception.Response) { $optCode = [int]$_.Exception.Response.StatusCode } else { $optCode = -1 }
               }
-              $detail = "HTTP $($res.StatusCode) · $count features · ui $($json.app.version) · ping $($ping.StatusCode) · HEAD $($head.StatusCode) · OPTIONS $optCode"
-              if ($res.StatusCode -eq 200 -and $count -eq 76 -and $head.StatusCode -eq 200 -and $optCode -ne 501) { $ok = $true }
+              $detail = "HTTP $($res.StatusCode) · $count features · ui $($json.app.version) · ping $($ping.StatusCode) · HEAD $($head.StatusCode) · OPTIONS $optCode · page $($page.Content.Length) bytes"
+              if ($res.StatusCode -eq 200 -and $count -eq 76 -and $head.StatusCode -eq 200 -and $optCode -ne 501 -and $pageOk) { $ok = $true }
               break
             } catch {
               $detail = "$($_.Exception.Message)"
@@ -227,7 +232,7 @@ jobs:
         run: |
           Compress-Archive -Path app.py, zyoon, README.md, requirements.txt, "Start Zyoon.bat", "Check Zyoon.bat", `
             "Start Zyoon (debug console).bat", "Register autostart.bat", "Build EXE.bat", docs `
-            -DestinationPath dist/Zyoon-3.0.3-source.zip -Force
+            -DestinationPath dist/Zyoon-3.0.4-source.zip -Force
           Copy-Item "Check Zyoon.bat" "dist\Check-Zyoon.bat" -Force
 
       - name: Upload build artifacts
@@ -237,32 +242,32 @@ jobs:
           path: |
             dist/Zyoon.exe
             dist/Zyoon-debug.exe
-            dist/Zyoon-3.0.3-folder.zip
-            dist/Zyoon-3.0.3-source.zip
+            dist/Zyoon-3.0.4-folder.zip
+            dist/Zyoon-3.0.4-source.zip
             dist/Check-Zyoon.bat
           retention-days: 30
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.3
-          name: Zyoon Optimizer 3.0.3 (Windows x64)
+          tag_name: v3.0.4
+          name: Zyoon Optimizer 3.0.4 (Windows x64)
           files: |
             dist/Zyoon.exe
             dist/Zyoon-debug.exe
-            dist/Zyoon-3.0.3-folder.zip
-            dist/Zyoon-3.0.3-source.zip
+            dist/Zyoon-3.0.4-folder.zip
+            dist/Zyoon-3.0.4-source.zip
             dist/Check-Zyoon.bat
           fail_on_unmatched_files: true
           body: |
-            **Zyoon Optimizer 3.0.3** — silent, always-on Windows optimizer (76 tweaks).
+            **Zyoon Optimizer 3.0.4** — silent, always-on Windows optimizer (76 tweaks).
 
             | File | What it is |
             |---|---|
             | `Zyoon.exe` | Normal app. Double-click → UAC **Yes** → GUI opens. |
             | `Zyoon-debug.exe` | Console build. Same app, but shows errors. Run it if nothing happens. |
-            | `Zyoon-3.0.3-folder.zip` | **Try this if the single exe does not start.** Unzip anywhere → open the `Zyoon` folder → run `Zyoon.exe`. Nothing unpacks itself, so antivirus is far less likely to block it. |
-            | `Zyoon-3.0.3-source.zip` | Full source (Python + GUI), no exe needed. |
+            | `Zyoon-3.0.4-folder.zip` | **Try this if the single exe does not start.** Unzip anywhere → open the `Zyoon` folder → run `Zyoon.exe`. Nothing unpacks itself, so antivirus is far less likely to block it. |
+            | `Zyoon-3.0.4-source.zip` | Full source (Python + GUI), no exe needed. |
             | `Check-Zyoon.bat` | Put it in the same folder as the exes, double-click it, and send the Notepad report it opens. |
 
             **First run**
@@ -271,7 +276,14 @@ jobs:
             3. In the app: **Automation → Silent Windows auto-start** = ON.
             4. Closing the window keeps Zyoon in the system tray; double-click the tray icon to reopen.
 
-            **Fixed in 3.0.3**
+            **Fixed in 3.0.4**
+            - **No more blank window / "not found".** The GUI files are now located in every
+              build layout (one-file temp bundle, `_internal`, next to the exe, source tree). If
+              they are ever missing, the window shows a proper page with the exact folders it
+              searched instead of the word "not found".
+            - The tray tooltip and the window title now show the version, so a screenshot
+              immediately tells which build is running.
+            - Self-test and CI now load the actual page (`GET /`) and `app.js`, not only the API.
             - The GUI window no longer shows *"HTTP ERROR 501 / This page isn't working"*.
               Zyoon now answers `HEAD`/`OPTIONS`/any other verb properly instead of 501, opens
               the window only after its own server answers `200`, launches the browser with
