@@ -151,6 +151,28 @@ def shutdown(code: int = 0):
 
 
 # ────────────────────────────────────────────────────────────────────────────
+def crash_report(exc: BaseException):
+    """A --windowed exe has no console: keep the traceback on disk + show a box."""
+    import traceback
+
+    text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    try:
+        with open(os.path.join(config.LOG_DIR, "crash.log"), "a", encoding="utf-8") as fh:
+            fh.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n{text}\n")
+    except OSError:
+        pass
+    if config.IS_WINDOWS:
+        try:
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(
+                None,
+                f"Zyoon could not start.\n\n{exc}\n\nDetails: {config.LOG_DIR}\\crash.log",
+                "Zyoon Optimizer", 0x10)
+        except Exception:
+            pass
+
+
 def main():
     parser = argparse.ArgumentParser(description="Zyoon Optimizer")
     parser.add_argument("--port", type=int, default=config.PORT)
@@ -210,4 +232,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException as exc:  # noqa: BLE001 — show it, never die silently
+        crash_report(exc)
+        raise

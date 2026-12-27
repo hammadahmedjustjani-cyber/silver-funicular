@@ -1,0 +1,90 @@
+name: Build Zyoon.exe
+
+# Builds the single-file Windows executable on a real Windows runner and
+# publishes it to a GitHub Release, so anyone can download Zyoon.exe without
+# installing Python.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["arena/**", "main"]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - "**/*.mp4"
+      - "**/*.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller
+
+      - name: Smoke test the sources
+        run: |
+          python -c "import sys; sys.path.insert(0,'.'); from zyoon import catalog; print('features:', len(catalog.FEATURES)); assert len(catalog.FEATURES) == 76"
+
+      - name: Build Zyoon.exe
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed `
+            --name Zyoon `
+            --icon "zyoon/ui/assets/zyoon.ico" `
+            --add-data "zyoon/ui;zyoon/ui" `
+            --collect-submodules zyoon `
+            --hidden-import zyoon.tray `
+            --hidden-import zyoon.autostart `
+            --hidden-import zyoon.tools `
+            --hidden-import zyoon.jobs `
+            --hidden-import zyoon.actions `
+            --hidden-import zyoon.server `
+            --hidden-import zyoon.monitor `
+            --hidden-import winreg `
+            app.py
+
+      - name: Show build output
+        run: |
+          dir dist
+          Get-Item dist/Zyoon.exe | Select-Object Name, Length
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zyoon-exe
+          path: dist/Zyoon.exe
+          retention-days: 30
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.0.0
+          name: Zyoon Optimizer 3.0 (Windows x64)
+          files: dist/Zyoon.exe
+          fail_on_unmatched_files: true
+          body: |
+            **Zyoon Optimizer 3.0** — silent, always-on Windows optimizer.
+
+            * `Zyoon.exe` — single file, no Python required. Windows 10/11 x64.
+            * Right-click → **Run as administrator** (or just double-click and accept the UAC prompt).
+            * First run: **Automation → Silent Windows auto-start** to enable boot startup without UAC popups.
+            * Closing the window keeps Zyoon running in the system tray.
+
+            All 76 tweaks, the 24/7 daemon, tray menu and the full GUI are included.
+            Every change is backed up and revertible from the **Safety** tab.
+
+            > Unsigned build: Windows SmartScreen may show "More info → Run anyway".
