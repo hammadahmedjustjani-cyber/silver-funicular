@@ -18,6 +18,108 @@ import time
 import webbrowser
 
 
+def _fix_stdio() -> None:
+    """A --windowed exe has no stdout/stderr. Without this every stray print()
+    raises AttributeError and the app dies before it can show anything."""
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            try:
+                setattr(sys, name, open(os.devnull, "w", encoding="utf-8", errors="ignore"))
+            except OSError:
+                pass
+
+
+def _is_frozen() -> bool:
+    return bool(getattr(sys, "frozen", False))
+
+
+def _log_dir() -> str:
+    """Log folder that works even if importing zyoon.config fails."""
+    override = os.environ.get("ZYOON_DATA")
+    if override:
+        return os.path.join(override, "logs")
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "Zyoon", "logs")
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), ".zyoon-data", "logs")
+
+
+def _boot_log(line: str) -> None:
+    try:
+        os.makedirs(_log_dir(), exist_ok=True)
+        with open(os.path.join(_log_dir(), "startup.log"), "a", encoding="utf-8") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  boot  {line}\n")
+    except OSError:
+        pass
+
+
+def _has_console() -> bool:
+    if os.name != "nt":
+        return sys.stdout is not None
+    try:
+        import ctypes
+
+        return bool(ctypes.windll.kernel32.GetConsoleWindow())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _msgbox(text: str, title: str = "Zyoon Optimizer", flags: int = 0x10) -> None:
+    """Show a dialog even in the windowed exe — silence is the worst outcome."""
+    if os.name != "nt":
+        print(f"{title}: {text}", flush=True)
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, text[:1800], title, flags)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _is_admin_early() -> bool:
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _early_elevate() -> None:
+    """Ask for admin *before* the heavy imports: a crash inside an import would
+    otherwise kill the app before the UAC prompt ever appears."""
+    argv = sys.argv[1:]
+    if os.name != "nt" or "--no-elevate" in argv or os.environ.get("ZYOON_ELEVATED") == "1":
+        return
+    if _is_admin_early() or any(f in argv for f in ("--daemon", "--selftest", "--diag")):
+        return
+    flags = [a for a in argv if a not in ("--elevated",)]
+    exe = sys.executable
+    if _is_frozen():
+        params = subprocess.list2cmdline(flags)
+        workdir = os.path.dirname(os.path.abspath(exe))
+    else:
+        params = subprocess.list2cmdline([os.path.abspath(__file__)] + flags)
+        workdir = os.path.dirname(os.path.abspath(__file__))
+    os.environ["ZYOON_ELEVATED"] = "1"     # one prompt only, even if declined
+    try:
+        import ctypes
+
+        _boot_log(f"elevate-request {exe} {params}")
+        ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, workdir, 1)
+        _boot_log(f"elevate-result {ret}")
+        if ret > 32:
+            raise SystemExit(0)            # the elevated copy takes over
+        _boot_log("elevate-declined — continuing without admin rights")
+    except SystemExit:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        _boot_log(f"elevate-error {exc}")
+
+
 def _bundle_root() -> str:
     """Folder that holds the zyoon package (works frozen and from source)."""
     return getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
@@ -26,7 +128,27 @@ def _bundle_root() -> str:
 if _bundle_root() not in sys.path:
     sys.path.insert(0, _bundle_root())
 
-from zyoon import config, logbus, monitor, server, store, tools, winapi  # noqa: E402
+_fix_stdio()
+_boot_log(f"frozen={_is_frozen()} admin={_is_admin_early()} argv={sys.argv[1:]} exe={sys.executable}")
+_early_elevate()
+
+try:
+    from zyoon import config, logbus, monitor, server, store, tools, winapi  # noqa: E402
+except BaseException as _exc:  # noqa: BLE001 — an import error must never be silent
+    import traceback as _tb
+
+    _details = "".join(_tb.format_exception(type(_exc), _exc, _exc.__traceback__))
+    _boot_log("IMPORT-FAILED " + _details.replace("\n", " | ")[:2000])
+    try:
+        with open(os.path.join(_log_dir(), "crash.log"), "a", encoding="utf-8") as _fh:
+            _fh.write(f"\n=== import failure {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n{_details}\n")
+    except OSError:
+        pass
+    _msgbox("Zyoon could not load its own modules, so it cannot start.\n\n"
+            f"{type(_exc).__name__}: {_exc}\n\n"
+            f"Full details: {os.path.join(_log_dir(), 'crash.log')}\n\n"
+            "Please send this message to support.", "Zyoon Optimizer — startup error")
+    raise SystemExit(1)
 
 STORE = store.STORE
 TRAY = None
@@ -180,20 +302,11 @@ def confirm_window(expect_hits: int, wait: float = 9.0) -> None:
         stage("ui-window-confirmed", "default browser reached the server")
         return
     logbus.error("No window reached the local server — see the dialog for the address", "ui")
-    if config.IS_WINDOWS:
-        try:
-            import ctypes
-
-            ctypes.windll.user32.MessageBoxW(
-                None,
-                "Zyoon is running, but the window could not load.\n\n"
-                f"Open this address in your browser:\n{ui_url()}\n\n"
-                "If your browser shows an error, another program is blocking localhost — "
-                "the tray icon (next to the clock) can open the window again.\n\n"
-                f"Logs: {config.LOG_DIR}",
-                "Zyoon Optimizer", 0x30)
-        except Exception:
-            pass
+    _msgbox("Zyoon is running, but the window could not load.\n\n"
+            f"Open this address in your browser:\n{ui_url()}\n\n"
+            "If your browser shows an error, another program is blocking localhost — "
+            "the tray icon (next to the clock) can open the window again.\n\n"
+            f"Logs: {config.LOG_DIR}", "Zyoon Optimizer", 0x30)
 
 
 def open_ui_window(announce_failure: bool = False) -> bool:
@@ -529,13 +642,8 @@ def run_selftest() -> int:
     except OSError:
         pass
     print(f"\nRESULT: {verdict}", flush=True)
-    if config.IS_WINDOWS and not sys.stdout:
-        try:
-            import ctypes
-
-            ctypes.windll.user32.MessageBoxW(None, report, "Zyoon self-test", 0x40 if ok else 0x10)
-        except Exception:
-            pass
+    if not _has_console() and not os.environ.get("ZYOON_SILENT_DIALOGS"):
+        _msgbox(report, "Zyoon self-test", 0x40 if ok else 0x10)
     # Leave immediately: a stuck probe thread (WMI / driver query) must never keep
     # the frozen exe alive after the report has been written.
     try:
@@ -607,13 +715,8 @@ def run_diag() -> int:
             fh.write(report + "\n")
     except OSError:
         pass
-    if config.IS_WINDOWS:
-        try:
-            import ctypes
-
-            ctypes.windll.user32.MessageBoxW(None, report, "Zyoon connection report", 0x40)
-        except Exception:
-            pass
+    if not _has_console():
+        _msgbox(report, "Zyoon connection report", 0x40)
     return 0
 
 
@@ -628,21 +731,16 @@ def crash_report(exc: BaseException):
     import traceback
 
     text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    log_dir = globals().get("config").LOG_DIR if "config" in globals() else _log_dir()
     try:
-        with open(os.path.join(config.LOG_DIR, "crash.log"), "a", encoding="utf-8") as fh:
+        os.makedirs(log_dir, exist_ok=True)
+        with open(os.path.join(log_dir, "crash.log"), "a", encoding="utf-8") as fh:
             fh.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n{text}\n")
     except OSError:
         pass
-    if config.IS_WINDOWS:
-        try:
-            import ctypes
-
-            ctypes.windll.user32.MessageBoxW(
-                None,
-                f"Zyoon could not start.\n\n{exc}\n\nDetails: {config.LOG_DIR}\\crash.log",
-                "Zyoon Optimizer", 0x10)
-        except Exception:
-            pass
+    _msgbox(f"Zyoon could not start.\n\n{type(exc).__name__}: {exc}\n\n"
+            f"Details: {log_dir}\\crash.log\n\nPlease send this message to support.",
+            "Zyoon Optimizer — startup error")
 
 
 # ────────────────────────────────────────────────────────────────────────────

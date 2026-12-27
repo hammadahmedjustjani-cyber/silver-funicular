@@ -8,7 +8,7 @@ import tempfile
 
 APP_NAME = "Zyoon Optimizer"
 APP_SLUG = "zyoon-optimizer"
-VERSION = "3.0.2"
+VERSION = "3.0.3"
 BUILD = "2026.12"
 
 IS_WINDOWS = os.name == "nt"
@@ -36,7 +36,10 @@ if not os.path.isdir(UI_DIR) and _MEIPASS:
 BIN_DIR = os.path.join(ROOT, "bin")
 
 HOST = "0.0.0.0"
-PORT = int(os.environ.get("ZYOON_PORT", "8090"))
+try:
+    PORT = int(os.environ.get("ZYOON_PORT") or 8090)
+except ValueError:  # a broken environment variable must not kill the app
+    PORT = 8090
 
 # Task Scheduler identity used for the silent auto-start entry.
 AUTOSTART_TASK = "Zyoon Optimizer"

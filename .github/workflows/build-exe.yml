@@ -85,6 +85,85 @@ jobs:
             --hidden-import winreg `
             app.py
 
+      - name: Windowed exe writes its report and exits (no console at all)
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          # The normal build has no console: if anything raised inside it the process
+          # used to vanish without a trace. This proves it still produces its report.
+          $env:ZYOON_SILENT_DIALOGS = "1"
+          $logDir = Join-Path $env:LOCALAPPDATA "Zyoon\logs"
+          Remove-Item (Join-Path $logDir "selftest.txt") -ErrorAction SilentlyContinue
+          $proc = Start-Process -FilePath "dist\Zyoon.exe" -ArgumentList @("--selftest") -PassThru
+          if (-not $proc.WaitForExit(150000)) {
+            try { & taskkill /PID $proc.Id /T /F | Out-Null } catch { }
+            Write-Output "::error title=windowed-selftest::the windowed exe never finished its self-test"
+            throw "windowed self-test hung"
+          }
+          if ($proc.ExitCode -ne 0) {
+            Write-Output "::error title=windowed-selftest::windowed exe exited with $($proc.ExitCode)"
+            throw "windowed self-test failed"
+          }
+          $report = Join-Path $logDir "selftest.txt"
+          if (-not (Test-Path $report)) {
+            Write-Output "::error title=windowed-selftest::no report was written"
+            throw "windowed self-test wrote no report"
+          }
+          $text = (Get-Content $report -Raw)
+          $flat = (($text -split "`r?`n" | Where-Object { $_.Trim() -ne "" }) -join " | ")
+          if ($flat -notmatch "RESULT: PASS") {
+            Write-Output "::error title=windowed-selftest-failed::$flat"
+            throw "windowed self-test did not pass"
+          }
+          Write-Output "::notice title=windowed-selftest-passed::the windowed exe ran and reported PASS without a console"
+
+      - name: Build the folder version (Zyoon + files, already extracted)
+        shell: pwsh
+        run: |
+          # Some antivirus setups block a one-file exe (it unpacks itself into %TEMP%).
+          # This build is already unpacked, so it starts even on locked-down machines.
+          python -m PyInstaller --noconfirm --clean --onedir --noconsole `
+            --name Zyoon `
+            --distpath dist_folder --workpath build_folder `
+            --icon "zyoon/ui/assets/zyoon.ico" `
+            --add-data "zyoon/ui;zyoon/ui" `
+            --collect-submodules zyoon `
+            --hidden-import zyoon.tray --hidden-import zyoon.autostart `
+            --hidden-import zyoon.tools --hidden-import zyoon.jobs `
+            --hidden-import zyoon.actions --hidden-import zyoon.server `
+            --hidden-import zyoon.monitor --hidden-import zyoon.catalog `
+            --hidden-import winreg `
+            app.py
+          Copy-Item "Check Zyoon.bat" "dist_folder\Zyoon\" -Force
+          Compress-Archive -Path "dist_folder\Zyoon" -DestinationPath "dist\Zyoon-3.0.3-folder.zip" -Force
+
+      - name: Prove the folder build starts
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $port = 8124
+          $proc = Start-Process -FilePath "dist_folder\Zyoon\Zyoon.exe" `
+            -ArgumentList @("--port", "$port", "--no-browser", "--no-tray") -PassThru
+          $ok = $false
+          $detail = "no answer"
+          for ($i = 0; $i -lt 25; $i++) {
+            Start-Sleep -Seconds 2
+            try {
+              $res = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/ping" -TimeoutSec 5 -UseBasicParsing
+              $detail = "HTTP $($res.StatusCode) · $($res.Content)"
+              if ($res.StatusCode -eq 200) { $ok = $true }
+              break
+            } catch {
+              $detail = "$($_.Exception.Message)"
+            }
+          }
+          try { Get-Process -Id $proc.Id -ErrorAction Stop | Stop-Process -Force } catch { }
+          if (-not $ok) {
+            Write-Output "::error title=folder-build::folder build did not start ($detail)"
+            throw "the folder build did not start"
+          }
+          Write-Output "::notice title=folder-build::folder build came up: $detail"
+
       - name: Verify the binaries start
         shell: pwsh
         timeout-minutes: 10
@@ -146,9 +225,9 @@ jobs:
       - name: Package sources
         shell: pwsh
         run: |
-          Compress-Archive -Path app.py, zyoon, README.md, requirements.txt, "Start Zyoon.bat", `
+          Compress-Archive -Path app.py, zyoon, README.md, requirements.txt, "Start Zyoon.bat", "Check Zyoon.bat", `
             "Start Zyoon (debug console).bat", "Register autostart.bat", "Build EXE.bat", docs `
-            -DestinationPath dist/Zyoon-3.0.2-source.zip -Force
+            -DestinationPath dist/Zyoon-3.0.3-source.zip -Force
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -157,27 +236,32 @@ jobs:
           path: |
             dist/Zyoon.exe
             dist/Zyoon-debug.exe
-            dist/Zyoon-3.0.2-source.zip
+            dist/Zyoon-3.0.3-folder.zip
+            dist/Zyoon-3.0.3-source.zip
           retention-days: 30
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.2
-          name: Zyoon Optimizer 3.0.2 (Windows x64)
+          tag_name: v3.0.3
+          name: Zyoon Optimizer 3.0.3 (Windows x64)
           files: |
             dist/Zyoon.exe
             dist/Zyoon-debug.exe
-            dist/Zyoon-3.0.2-source.zip
+            dist/Zyoon-3.0.3-folder.zip
+            dist/Zyoon-3.0.3-source.zip
+            "Check Zyoon.bat"
           fail_on_unmatched_files: true
           body: |
-            **Zyoon Optimizer 3.0.2** — silent, always-on Windows optimizer (76 tweaks).
+            **Zyoon Optimizer 3.0.3** — silent, always-on Windows optimizer (76 tweaks).
 
             | File | What it is |
             |---|---|
             | `Zyoon.exe` | Normal app. Double-click → UAC **Yes** → GUI opens. |
             | `Zyoon-debug.exe` | Console build. Same app, but shows errors. Run it if nothing happens. |
-            | `Zyoon-3.0.2-source.zip` | Full source (Python + GUI), no exe needed. |
+            | `Zyoon-3.0.3-folder.zip` | **Try this if the single exe does not start.** Unzip anywhere → open the `Zyoon` folder → run `Zyoon.exe`. Nothing unpacks itself, so antivirus is far less likely to block it. |
+            | `Zyoon-3.0.3-source.zip` | Full source (Python + GUI), no exe needed. |
+            | `Check Zyoon.bat` | Put it in the same folder as the exes, double-click it, and send the Notepad report it opens. |
 
             **First run**
             1. `Zyoon.exe` (right-click → Run as administrator is fine too).
@@ -185,7 +269,7 @@ jobs:
             3. In the app: **Automation → Silent Windows auto-start** = ON.
             4. Closing the window keeps Zyoon in the system tray; double-click the tray icon to reopen.
 
-            **Fixed in 3.0.2**
+            **Fixed in 3.0.3**
             - The GUI window no longer shows *"HTTP ERROR 501 / This page isn't working"*.
               Zyoon now answers `HEAD`/`OPTIONS`/any other verb properly instead of 501, opens
               the window only after its own server answers `200`, launches the browser with
