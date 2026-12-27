@@ -21,8 +21,9 @@ network tweaks, 30 one-click Windows fixes — aur har cheez revertible.
 
 ## 0. Ready-made EXE (no Python needed)
 
-**Download:** [`Zyoon.exe` (8.8 MB)](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v3.0.0/Zyoon.exe)
-· [release page](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/tag/v3.0.0)
+**Download:** [`Zyoon.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v3.0.1/Zyoon.exe)
+· [`Zyoon-debug.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v3.0.1/Zyoon-debug.exe) (console build for troubleshooting)
+· [release page](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/tag/v3.0.1)
 (built automatically on a Windows runner by `.github/workflows/build-exe.yml`)
 
 1. `Zyoon.exe` download karein, kisi bhi folder mein rakhein.
@@ -197,7 +198,8 @@ Zero third-party Python packages. Only the standard library + Windows APIs.
 | Auto-start nahi ho raha | Automation tab → **Verify**; ya `Register autostart.bat`. Corporate policy Task Scheduler block karti ho to manually bhi add kar sakte hain |
 | winget missing | Microsoft Store se "App Installer" install karein |
 | Voice/audio ke baad kuch toota | **Safety → Restore Windows defaults** ek click |
-| Port 8090 busy | `python app.py --port 8091` |
+| Port 8090 busy | `python app.py --port 8091` (exe: `Zyoon.exe --port 8091`) |
+| **Exe kuch nahi karta / turant band** | `Zyoon-debug.exe --selftest` chalayein — exact step batata hai. Logs: `%LOCALAPPDATA%\Zyoon\logs\startup.log` · `crash.log` · `selftest.txt` |
 
 ---
 

@@ -371,9 +371,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/window":
             mode = body.get("action")
             if mode == "open":
-                from . import app as appmod
+                import sys
 
-                appmod.open_ui_window()
+                opener = getattr(sys.modules.get("__main__", None), "open_ui_window", None)
+                if opener:
+                    opener()
+                else:  # running as a plain module (e.g. python -m zyoon.server)
+                    import webbrowser
+
+                    webbrowser.open(f"http://127.0.0.1:{config.PORT}/")
                 return self._json({"ok": True})
             if mode in ("close", "minimize"):
                 logbus.info("Window closed — daemon keeps running in the tray", "tray")

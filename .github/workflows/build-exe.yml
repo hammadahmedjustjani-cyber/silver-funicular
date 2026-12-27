@@ -2,7 +2,9 @@ name: Build Zyoon.exe
 
 # Builds the single-file Windows executable on a real Windows runner and
 # publishes it to a GitHub Release, so anyone can download Zyoon.exe without
-# installing Python.
+# installing Python. Two binaries are produced:
+#   Zyoon.exe        windowed (normal use)
+#   Zyoon-debug.exe  console build — shows errors and accepts --selftest
 
 on:
   workflow_dispatch:
@@ -37,8 +39,9 @@ jobs:
       - name: Smoke test the sources
         run: |
           python -c "import sys; sys.path.insert(0,'.'); from zyoon import catalog; print('features:', len(catalog.FEATURES)); assert len(catalog.FEATURES) == 76"
+          python app.py --selftest
 
-      - name: Build Zyoon.exe
+      - name: Build Zyoon.exe (windowed)
         shell: pwsh
         run: |
           python -m PyInstaller --noconfirm --clean --onefile --windowed `
@@ -46,44 +49,80 @@ jobs:
             --icon "zyoon/ui/assets/zyoon.ico" `
             --add-data "zyoon/ui;zyoon/ui" `
             --collect-submodules zyoon `
-            --hidden-import zyoon.tray `
-            --hidden-import zyoon.autostart `
-            --hidden-import zyoon.tools `
-            --hidden-import zyoon.jobs `
-            --hidden-import zyoon.actions `
-            --hidden-import zyoon.server `
-            --hidden-import zyoon.monitor `
+            --hidden-import zyoon.tray --hidden-import zyoon.autostart `
+            --hidden-import zyoon.tools --hidden-import zyoon.jobs `
+            --hidden-import zyoon.actions --hidden-import zyoon.server `
+            --hidden-import zyoon.monitor --hidden-import zyoon.catalog `
             --hidden-import winreg `
             app.py
 
-      - name: Show build output
+      - name: Build Zyoon-debug.exe (console)
+        shell: pwsh
         run: |
-          dir dist
-          Get-Item dist/Zyoon.exe | Select-Object Name, Length
+          python -m PyInstaller --noconfirm --clean --onefile --console `
+            --name Zyoon-debug `
+            --icon "zyoon/ui/assets/zyoon.ico" `
+            --add-data "zyoon/ui;zyoon/ui" `
+            --collect-submodules zyoon `
+            --hidden-import zyoon.tray --hidden-import zyoon.autostart `
+            --hidden-import zyoon.tools --hidden-import zyoon.jobs `
+            --hidden-import zyoon.actions --hidden-import zyoon.server `
+            --hidden-import zyoon.monitor --hidden-import zyoon.catalog `
+            --hidden-import winreg `
+            app.py
 
-      - name: Upload build artifact
+      - name: Verify the binaries start
+        shell: pwsh
+        run: |
+          Get-ChildItem dist | Select-Object Name, Length
+          # --selftest proves the bundle can serve the GUI and answer the API
+          & "dist\\Zyoon-debug.exe" --selftest --no-tray
+          if ($LASTEXITCODE -ne 0) { throw "self-test failed inside the packaged exe" }
+
+      - name: Package sources
+        shell: pwsh
+        run: |
+          Compress-Archive -Path app.py, zyoon, README.md, requirements.txt, "Start Zyoon.bat", `
+            "Start Zyoon (debug console).bat", "Register autostart.bat", "Build EXE.bat", docs `
+            -DestinationPath dist/Zyoon-3.0.1-source.zip -Force
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Zyoon-exe
-          path: dist/Zyoon.exe
+          name: Zyoon-windows
+          path: |
+            dist/Zyoon.exe
+            dist/Zyoon-debug.exe
+            dist/Zyoon-3.0.1-source.zip
           retention-days: 30
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.0
-          name: Zyoon Optimizer 3.0 (Windows x64)
-          files: dist/Zyoon.exe
+          tag_name: v3.0.1
+          name: Zyoon Optimizer 3.0.1 (Windows x64)
+          files: |
+            dist/Zyoon.exe
+            dist/Zyoon-debug.exe
+            dist/Zyoon-3.0.1-source.zip
           fail_on_unmatched_files: true
           body: |
-            **Zyoon Optimizer 3.0** — silent, always-on Windows optimizer.
+            **Zyoon Optimizer 3.0.1** — silent, always-on Windows optimizer (76 tweaks).
 
-            * `Zyoon.exe` — single file, no Python required. Windows 10/11 x64.
-            * Right-click → **Run as administrator** (or just double-click and accept the UAC prompt).
-            * First run: **Automation → Silent Windows auto-start** to enable boot startup without UAC popups.
-            * Closing the window keeps Zyoon running in the system tray.
+            | File | What it is |
+            |---|---|
+            | `Zyoon.exe` | Normal app. Double-click → UAC **Yes** → GUI opens. |
+            | `Zyoon-debug.exe` | Console build. Same app, but shows errors. Run it if nothing happens. |
+            | `Zyoon-3.0.1-source.zip` | Full source (Python + GUI), no exe needed. |
 
-            All 76 tweaks, the 24/7 daemon, tray menu and the full GUI are included.
-            Every change is backed up and revertible from the **Safety** tab.
+            **First run**
+            1. `Zyoon.exe` (right-click → Run as administrator is fine too).
+            2. If Windows SmartScreen appears: *More info → Run anyway* (unsigned build).
+            3. In the app: **Automation → Silent Windows auto-start** = ON.
+            4. Closing the window keeps Zyoon in the system tray; double-click the tray icon to reopen.
 
-            > Unsigned build: Windows SmartScreen may show "More info → Run anyway".
+            **Nothing happens / it closes instantly?**
+            Run `Zyoon-debug.exe --selftest` — it prints exactly which part fails.
+            Logs: `%LOCALAPPDATA%\Zyoon\logs\startup.log`, `crash.log`, `selftest.txt`.
+
+            Every change is backed up; **Safety → Restore Windows defaults** reverts all of it.

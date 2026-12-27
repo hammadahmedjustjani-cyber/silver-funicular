@@ -8,13 +8,31 @@ import tempfile
 
 APP_NAME = "Zyoon Optimizer"
 APP_SLUG = "zyoon-optimizer"
-VERSION = "3.0.0"
+VERSION = "3.0.1"
 BUILD = "2026.12"
 
 IS_WINDOWS = os.name == "nt"
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
+FROZEN = bool(getattr(sys, "frozen", False))
+_MEIPASS = getattr(sys, "_MEIPASS", None)
+
+if FROZEN:
+    # one-file exe: the code lives in a temp bundle, the app lives next to the exe
+    APP_DIR = _MEIPASS or os.path.dirname(os.path.abspath(sys.executable))
+    ROOT = os.path.dirname(os.path.abspath(sys.executable))
+    UI_DIR = os.path.join(APP_DIR, "zyoon", "ui")
+else:
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    APP_DIR = os.path.dirname(os.path.abspath(__file__))
+    UI_DIR = os.path.join(APP_DIR, "ui")
+
+# last-resort fallbacks so the GUI can never 404 on a packaged build
+if not os.path.isdir(UI_DIR) and _MEIPASS:
+    for _cand in (os.path.join(_MEIPASS, "ui"), os.path.join(_MEIPASS, "zyoon", "ui")):
+        if os.path.isdir(_cand):
+            UI_DIR = _cand
+            break
+
 BIN_DIR = os.path.join(ROOT, "bin")
 
 HOST = "0.0.0.0"
