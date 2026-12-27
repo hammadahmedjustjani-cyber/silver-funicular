@@ -228,6 +228,7 @@ jobs:
           Compress-Archive -Path app.py, zyoon, README.md, requirements.txt, "Start Zyoon.bat", "Check Zyoon.bat", `
             "Start Zyoon (debug console).bat", "Register autostart.bat", "Build EXE.bat", docs `
             -DestinationPath dist/Zyoon-3.0.3-source.zip -Force
+          Copy-Item "Check Zyoon.bat" "dist\Check-Zyoon.bat" -Force
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -238,6 +239,7 @@ jobs:
             dist/Zyoon-debug.exe
             dist/Zyoon-3.0.3-folder.zip
             dist/Zyoon-3.0.3-source.zip
+            dist/Check-Zyoon.bat
           retention-days: 30
 
       - name: Publish release
@@ -250,7 +252,7 @@ jobs:
             dist/Zyoon-debug.exe
             dist/Zyoon-3.0.3-folder.zip
             dist/Zyoon-3.0.3-source.zip
-            "Check Zyoon.bat"
+            dist/Check-Zyoon.bat
           fail_on_unmatched_files: true
           body: |
             **Zyoon Optimizer 3.0.3** — silent, always-on Windows optimizer (76 tweaks).
@@ -261,7 +263,7 @@ jobs:
             | `Zyoon-debug.exe` | Console build. Same app, but shows errors. Run it if nothing happens. |
             | `Zyoon-3.0.3-folder.zip` | **Try this if the single exe does not start.** Unzip anywhere → open the `Zyoon` folder → run `Zyoon.exe`. Nothing unpacks itself, so antivirus is far less likely to block it. |
             | `Zyoon-3.0.3-source.zip` | Full source (Python + GUI), no exe needed. |
-            | `Check Zyoon.bat` | Put it in the same folder as the exes, double-click it, and send the Notepad report it opens. |
+            | `Check-Zyoon.bat` | Put it in the same folder as the exes, double-click it, and send the Notepad report it opens. |
 
             **First run**
             1. `Zyoon.exe` (right-click → Run as administrator is fine too).
