@@ -220,65 +220,97 @@ def shutdown(code: int = 0):
 def run_selftest() -> int:
     """`Zyoon.exe --selftest` — verifies the bundle without starting the daemon."""
     import json
+    import traceback
+    import urllib.error
     import urllib.request
 
     lines: list[str] = []
     ok = True
 
-    def check(label, fn):
+    def short(value, limit: int = 90) -> str:
+        text = str(value).replace("\n", " ")
+        return text[:limit] + ("…" if len(text) > limit else "")
+
+    def probe(label, fn, hard: bool = True):
         nonlocal ok
         try:
-            lines.append(f"[ OK ] {label}: {fn()}")
+            lines.append(f"[ OK ] {label}: {short(fn())}")
         except Exception as exc:  # noqa: BLE001
-            ok = False
-            lines.append(f"[FAIL] {label}: {exc}")
+            if hard:
+                ok = False
+                where = short(traceback.format_exc().strip().splitlines()[-2], 120)
+                lines.append(f"[FAIL] {label}: {type(exc).__name__}: {exc} @ {where}")
+            else:
+                lines.append(f"[warn] {label}: {type(exc).__name__}: {exc}")
 
-    check("version", lambda: config.VERSION)
-    check("frozen exe", is_frozen)
+    probe("version", lambda: config.VERSION)
+    probe("frozen exe", is_frozen, hard=False)
+    probe("administrator", config.is_admin, hard=False)
+
     def data_dir_probe():
-        probe = os.path.join(config.DATA_DIR, ".write-test")
-        with open(probe, "w", encoding="utf-8") as fh:
+        probe_file = os.path.join(config.DATA_DIR, ".write-test")
+        with open(probe_file, "w", encoding="utf-8") as fh:
             fh.write("ok")
-        os.remove(probe)
+        os.remove(probe_file)
         return config.DATA_DIR
 
-    check("data dir", data_dir_probe)
-    check("administrator", config.is_admin)
-    check("ui folder", lambda: config.UI_DIR if os.path.isdir(config.UI_DIR)
-          else (_ for _ in ()).throw(FileNotFoundError(config.UI_DIR)))
-    for name in ("index.html", "app.css", "app.js", "assets/zyoon.ico"):
-        check(f"ui/{name}", lambda n=name: os.path.join(config.UI_DIR, n)
-              if os.path.isfile(os.path.join(config.UI_DIR, n)) else (_ for _ in ()).throw(FileNotFoundError(n)))
-    check("feature catalog", lambda: f"{len(__import__('zyoon.catalog', fromlist=['FEATURES']).FEATURES)} features")
+    probe("data dir", data_dir_probe)
+    probe("ui folder", lambda: config.UI_DIR)
+    for ui_file in ("index.html", "app.css", "app.js", "assets/zyoon.ico"):
+        probe(f"ui/{ui_file}",
+              lambda n=ui_file: os.path.getsize(os.path.join(config.UI_DIR, n)))
+
+    # ── backend pieces one by one, so a 500 can always be traced ──────────
+    from zyoon import autostart as autostart_mod
+    from zyoon import catalog as catalog_mod
+    from zyoon import cleaner as cleaner_mod
+    from zyoon import games as games_mod
+    from zyoon import jobs as jobs_mod
+    from zyoon import logbus as logbus_mod
+    from zyoon import sysinfo as sysinfo_mod
+
+    probe("catalog", lambda: f"{len(catalog_mod.FEATURES)} features")
+    probe("logbus", lambda: f"{len(logbus_mod.tail(5))} entries")
+    probe("monitor snapshot", lambda: monitor.MONITOR.snapshot()["timer_ms"])
+    probe("system inventory", lambda: sysinfo_mod.inventory(force=True)["cpu"])
+    probe("game scan", lambda: f"{len(games_mod.discover(force=True))} games")
+    probe("running processes", lambda: f"{len(games_mod.running_processes(force=True))} processes")
+    probe("auto-start status", lambda: autostart_mod.status()["state"])
+    probe("disk space", lambda: cleaner_mod.free_space())
+    probe("junk scan", lambda: cleaner_mod.scan(["temp"])["total_mb"])
+    probe("insights", lambda: f"{len(server.insights())} items")
+    probe("bootstrap payload", lambda: f"{len(json.dumps(server.bootstrap(), default=str))} bytes")
+    probe("jobs", lambda: f"{len(jobs_mod.recent(3))} recent")
 
     def http_probe():
         test_port = 18099
         httpd = server.serve(test_port)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{test_port}/api/bootstrap", timeout=8) as res:
-                data = json.loads(res.read().decode("utf-8"))
-            return f"HTTP {res.status} · {sum(len(s['features']) for s in data['sections'])} features"
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{test_port}/api/bootstrap", timeout=10) as res:
+                    data = json.loads(res.read().decode("utf-8"))
+                return f"HTTP {res.status} · {sum(len(s['features']) for s in data['sections'])} features"
+            except urllib.error.HTTPError as exc:
+                body = exc.read().decode("utf-8", "replace")[:400]
+                raise RuntimeError(f"HTTP {exc.code} → {body}") from None
         finally:
             httpd.shutdown()
 
-    check("local server + API", http_probe)
+    probe("local server + API", http_probe)
 
     def tray_probe():
         from zyoon.tray import Tray
 
         return "module ok" if Tray({}) else "module ok"
 
-    check("tray module", tray_probe)
+    probe("tray module", tray_probe)
+    probe("browser", lambda: find_browser() or "none found (default browser)", hard=False)
+    probe("port free", lambda: f"{config.PORT} available" if not port_in_use(config.PORT)
+          else f"{config.PORT} busy (another copy is running)", hard=False)
 
-    def browser_probe():
-        return find_browser() or "none found (default browser will be used)"
-
-    check("browser", browser_probe)
-    check("port free", lambda: f"{config.PORT} available" if not port_in_use(config.PORT) else f"{config.PORT} busy (another copy is running)")
-
-    header = f"Zyoon Optimizer {config.VERSION} self-test\n" + "=" * 42
-    report = "\n".join([header] + lines + ["", "RESULT: " + ("PASS" if ok else "FAIL")])
+    header = f"Zyoon Optimizer {config.VERSION} self-test"
+    report = "\n".join([header, "=" * 42] + lines + ["", "RESULT: " + ("PASS" if ok else "FAIL")])
     try:
         with open(os.path.join(config.LOG_DIR, "selftest.txt"), "w", encoding="utf-8") as fh:
             fh.write(report + "\n")
