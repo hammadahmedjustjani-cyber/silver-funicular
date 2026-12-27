@@ -53,34 +53,49 @@ def feature_view(f: dict) -> dict:
     return view
 
 
+def _safe(label: str, fn, fallback):
+    """One broken subsystem (a driver query, a launcher folder, a locked registry
+    key) must never take the whole UI down with a 500 — degrade that piece only."""
+    try:
+        return fn()
+    except Exception as exc:  # noqa: BLE001
+        try:
+            logbus.warn(f"{label} unavailable: {type(exc).__name__}: {exc}", "api")
+        except Exception:
+            pass
+        return fallback
+
+
 def bootstrap() -> dict:
-    snap = monitor.MONITOR.snapshot()
+    snap = _safe("monitor", lambda: monitor.MONITOR.snapshot(), {})
     sections = []
     grouped = catalog.by_section()
     for sec in catalog.SECTIONS:
         rows = [feature_view(f) for f in grouped.get(sec["id"], [])]
         sections.append({**sec, "features": rows,
                          "applied": sum(1 for r in rows if r["applied"] or r["setting_on"])})
+    settings = STORE.data["settings"]
     return {
         "app": {"name": config.APP_NAME, "version": config.VERSION, "build": config.BUILD},
-        "system": sysinfo.inventory(),
+        "system": _safe("system info", lambda: sysinfo.inventory(), {}),
         "mode": config.runtime_mode(),
         "sections": sections,
         "metrics": snap,
         "state": {
             "applied_count": len(STORE.data["applied"]),
-            "settings": STORE.data["settings"],
+            "settings": settings,
             "stats": STORE.data["stats"],
             "restore_points": STORE.data["restore_points"],
         },
-        "autostart": autostart.status(),
-        "games": games.discover()[:30],
+        "autostart": _safe("auto-start", lambda: autostart.status(),
+                           {"state": "Unavailable", "task": "", "startup": False}),
+        "games": _safe("game scan", lambda: games.discover()[:30], []),
         "dns_profiles": [{"id": k, "name": v[0], "servers": v[1]} for k, v in DNS_PROFILES.items()]
                        + [{"id": "dhcp", "name": "Automatic (DHCP)", "servers": []}],
-        "disk": cleaner.free_space(),
-        "logs": logbus.tail(40),
-        "jobs": jobs.recent(5),
-        "insights": insights(),
+        "disk": _safe("disk space", lambda: cleaner.free_space(), {}),
+        "logs": _safe("log tail", lambda: logbus.tail(40), []),
+        "jobs": _safe("job history", lambda: jobs.recent(5), []),
+        "insights": _safe("insights", lambda: insights(), []),
         "cleaner": None,
     }
 

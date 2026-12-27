@@ -1,6 +1,7 @@
 """Game discovery + the running-process scanner used by the detector."""
 from __future__ import annotations
 
+import glob
 import json
 import os
 import re
@@ -265,7 +266,7 @@ def _scan_epic() -> list[dict]:
                         out.append({"name": data.get("DisplayName", "Epic Game"),
                                     "path": os.path.join(root, exes[0]), "source": "epic"})
                         break
-    except (OSError, ValueError):
+    except Exception:  # noqa: BLE001 - a broken launcher must never break the app
         pass
     return out
 
