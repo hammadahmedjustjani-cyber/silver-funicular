@@ -35,6 +35,10 @@ def build() -> str:
             continue
         with open(path, "rb") as fh:
             raw = fh.read()
+        # Windows checkouts use CRLF: normalise text files so the embedded copy is
+        # byte-identical on every platform (the browser does not care either way).
+        if rel.endswith((".html", ".css", ".js", ".svg", ".json", ".txt")):
+            raw = raw.replace(b"\r\n", b"\n")
         entries[rel] = base64.b64encode(zlib.compress(raw, 9)).decode("ascii")
         print(f"{rel:24} {len(raw):>7} -> {len(entries[rel]):>7} chars")
 
@@ -76,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
         if os.path.isfile(OUT):
             with open(OUT, encoding="utf-8", newline="") as fh:
                 current = fh.read()
-        if current.replace("\r\n", "\n") == text:
+        if current.replace("\r\n", "\n") == text + "\n":
             print("embedded UI is up to date")
             return 0
         # show where it drifted so the fix is obvious in CI
