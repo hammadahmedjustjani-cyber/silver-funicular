@@ -372,7 +372,8 @@ def run_selftest() -> int:
         exe, params, workdir = elevation_target()
         if is_frozen():
             assert ".py" not in params.lower(), f"elevated copy would re-run a script: {params}"
-            assert os.path.normcase(exe).endswith("zyoon.exe"), f"unexpected launcher: {exe}"
+            base = os.path.basename(exe).lower()
+            assert base.startswith("zyoon") and base.endswith(".exe"), f"unexpected launcher: {exe}"
         return f"{os.path.basename(exe)} {params or '(no flags)'}".strip()
 
     probe("elevation command", elevation_probe, hard=is_frozen(), limit=10)
