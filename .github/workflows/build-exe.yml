@@ -37,9 +37,18 @@ jobs:
           python -m pip install pyinstaller
 
       - name: Smoke test the sources
+        shell: pwsh
         run: |
           python -c "import sys; sys.path.insert(0,'.'); from zyoon import catalog; print('features:', len(catalog.FEATURES)); assert len(catalog.FEATURES) == 76"
-          python app.py --selftest
+          $out = (& python app.py --selftest 2>&1 | Out-String)
+          $code = $LASTEXITCODE
+          Write-Output $out
+          $flat = ($out -split "`r?`n") -join " | "
+          if ($code -ne 0) {
+            Write-Output "::error title=selftest-exit-$code::$flat"
+            exit 1
+          }
+          Write-Output "::notice title=selftest-passed::$flat"
 
       - name: Build Zyoon.exe (windowed)
         shell: pwsh
@@ -76,8 +85,15 @@ jobs:
         run: |
           Get-ChildItem dist | Select-Object Name, Length
           # --selftest proves the bundle can serve the GUI and answer the API
-          & "dist\\Zyoon-debug.exe" --selftest --no-tray
-          if ($LASTEXITCODE -ne 0) { throw "self-test failed inside the packaged exe" }
+          $out = (& "dist\Zyoon-debug.exe" --selftest 2>&1 | Out-String)
+          $code = $LASTEXITCODE
+          Write-Output $out
+          $flat = ($out -split "`r?`n") -join " | "
+          if ($code -ne 0) {
+            Write-Output "::error title=exe-selftest-$code::$flat"
+            throw "self-test failed inside the packaged exe"
+          }
+          Write-Output "::notice title=exe-selftest-passed::$flat"
 
       - name: Package sources
         shell: pwsh
