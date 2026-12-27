@@ -226,6 +226,7 @@ def run_selftest() -> int:
 
     lines: list[str] = []
     ok = True
+    header = f"Zyoon Optimizer {config.VERSION} self-test"
     live_path = os.path.join(config.LOG_DIR, "selftest.txt")
 
     try:
@@ -238,6 +239,10 @@ def run_selftest() -> int:
         """Record a line and flush it to disk right away: if a Windows call freezes
         the machine we still know exactly which check was running."""
         lines.append(line)
+        try:
+            print(line, flush=True)
+        except Exception:
+            pass
         try:
             with open(live_path, "a", encoding="utf-8") as fh:
                 fh.write(line + "\n")
@@ -284,6 +289,13 @@ def run_selftest() -> int:
         else:
             emit(f"[warn] {label}: {type(exc).__name__}: {exc}")
 
+    print(f"{header}\n{'=' * 42}", flush=True)
+    try:
+        with open(live_path, "w", encoding="utf-8") as fh:
+            fh.write(f"{header}\n{'=' * 42}\n")
+    except OSError:
+        pass
+
     probe("version", lambda: config.VERSION)
     probe("frozen exe", is_frozen, hard=False)
     probe("administrator", config.is_admin, hard=False)
@@ -312,16 +324,16 @@ def run_selftest() -> int:
 
     probe("catalog", lambda: f"{len(catalog_mod.FEATURES)} features")
     probe("logbus", lambda: f"{len(logbus_mod.tail(5))} entries")
-    probe("monitor snapshot", lambda: monitor.MONITOR.snapshot()["timer_ms"], limit=15)
-    probe("system inventory", lambda: sysinfo_mod.inventory(force=True)["cpu"], limit=20)
-    probe("game scan", lambda: f"{len(games_mod.discover(force=True))} games", limit=30, hard=False)
-    probe("running processes", lambda: f"{len(games_mod.running_processes(force=True))} processes", limit=30)
-    probe("auto-start status", lambda: autostart_mod.status()["state"], limit=20)
-    probe("disk space", lambda: cleaner_mod.free_space(), limit=15)
-    probe("junk scan", lambda: cleaner_mod.scan(["temp"])["total_mb"], limit=30, hard=False)
-    probe("insights", lambda: f"{len(server.insights())} items", limit=20)
-    probe("bootstrap payload", lambda: f"{len(json.dumps(server.bootstrap(), default=str))} bytes", limit=30)
-    probe("jobs", lambda: f"{len(jobs_mod.recent(3))} recent", limit=15)
+    probe("monitor snapshot", lambda: monitor.MONITOR.snapshot()["timer_ms"], limit=10)
+    probe("system inventory", lambda: sysinfo_mod.inventory(force=True)["cpu"], limit=12)
+    probe("game scan", lambda: f"{len(games_mod.discover(force=True))} games", limit=15, hard=False)
+    probe("running processes", lambda: f"{len(games_mod.running_processes(force=True))} processes", limit=15)
+    probe("auto-start status", lambda: autostart_mod.status()["state"], limit=12)
+    probe("disk space", lambda: cleaner_mod.free_space(), limit=8)
+    probe("junk scan", lambda: cleaner_mod.scan(["temp"])["total_mb"], limit=20, hard=False)
+    probe("insights", lambda: f"{len(server.insights())} items", limit=12)
+    probe("bootstrap payload", lambda: f"{len(json.dumps(server.bootstrap(), default=str))} bytes", limit=20)
+    probe("jobs", lambda: f"{len(jobs_mod.recent(3))} recent", limit=8)
 
     def http_probe():
         test_port = 18099
@@ -338,26 +350,26 @@ def run_selftest() -> int:
         finally:
             httpd.shutdown()
 
-    probe("local server + API", http_probe, limit=30)
+    probe("local server + API", http_probe, limit=25)
 
     def tray_probe():
         from zyoon.tray import Tray
 
         return "module ok" if Tray({}) else "module ok"
 
-    probe("tray module", tray_probe, limit=20)
+    probe("tray module", tray_probe, limit=10)
     probe("browser", lambda: find_browser() or "none found (default browser)", hard=False)
     probe("port free", lambda: f"{config.PORT} available" if not port_in_use(config.PORT)
           else f"{config.PORT} busy (another copy is running)", hard=False)
 
-    header = f"Zyoon Optimizer {config.VERSION} self-test"
-    report = "\n".join([header, "=" * 42] + lines + ["", "RESULT: " + ("PASS" if ok else "FAIL")])
+    verdict = "PASS" if ok else "FAIL"
+    report = "\n".join([header, "=" * 42] + lines + ["", "RESULT: " + verdict])
     try:
         with open(live_path, "w", encoding="utf-8") as fh:
             fh.write(report + "\n")
     except OSError:
         pass
-    print(report, flush=True)
+    print(f"\nRESULT: {verdict}", flush=True)
     if config.IS_WINDOWS and not sys.stdout:
         try:
             import ctypes

@@ -1,16 +1,33 @@
-# Runs Zyoon's --selftest with a hard timeout and publishes the whole result as a
-# single GitHub annotation, so a hang or a 500 on a Windows runner is always visible
-# even when the raw job log cannot be downloaded.
+# Runs Zyoon's --selftest with a hard timeout and publishes the whole result as
+# GitHub annotations, so a hang or a 500 on a Windows runner is always visible even
+# when the raw job log cannot be downloaded.
 #
 # Usage (inside a pwsh step):
 #   . ./tools/run-selftest.ps1
 #   $code = Invoke-SelfTest -Exe "dist\Zyoon-debug.exe" -Arguments @("--selftest") -Seconds 300
 
+function Write-Annotations {
+    param([string]$Flat, [string]$Title)
+
+    # GitHub caps the number of annotations per step, so ship the report as a few
+    # numbered chunks and keep one error for the overall verdict.
+    $size = 3500
+    $index = 0
+    $total = [Math]::Max(1, [Math]::Ceiling($Flat.Length / $size))
+    for ($offset = 0; $offset -lt $Flat.Length -and $index -lt 8; $offset += $size) {
+        $index++
+        $len = [Math]::Min($size, $Flat.Length - $offset)
+        $chunk = $Flat.Substring($offset, $len)
+        $chunk = $chunk -replace '%', '%25' -replace "`r", '' -replace "`n", ' | '
+        Write-Host "::notice title=$Title ($index/$total)::$chunk"
+    }
+}
+
 function Invoke-SelfTest {
     param(
         [Parameter(Mandatory = $true)][string]$Exe,
         [string[]]$Arguments = @(),
-        [int]$Seconds = 240,
+        [int]$Seconds = 300,
         [string]$TempRoot = $env:RUNNER_TEMP
     )
     if (-not $TempRoot) { $TempRoot = [System.IO.Path]::GetTempPath() }
@@ -32,6 +49,8 @@ function Invoke-SelfTest {
         $liveFiles += $live
     }
 
+    Write-Host "::notice title=selftest-start::running $Exe $($Arguments -join ' ') (limit ${Seconds}s)"
+
     $proc = Start-Process -FilePath $Exe -ArgumentList $Arguments -NoNewWindow -PassThru `
         -RedirectStandardOutput $outFile -RedirectStandardError $errFile
 
@@ -40,8 +59,8 @@ function Invoke-SelfTest {
         $hung = $true
         try { & taskkill /PID $proc.Id /T /F 2>&1 | Out-Null } catch { }
         $proc.WaitForExit(15000) | Out-Null
+        Write-Host "::warning title=selftest-hang::still running after ${Seconds}s — killed it"
     }
-    $proc.Refresh()
     $code = 124
     if (-not $hung) { $code = $proc.ExitCode }
 
@@ -60,17 +79,18 @@ function Invoke-SelfTest {
     }
 
     $text = ($chunks -join "`n")
-    if (-not $text) { $text = "(no output at all)" }
-    Write-Output $text
+    if (-not $text) { $text = "(no output at all - the exe produced nothing)" }
+    Write-Host $text
 
-    $head = if ($hung) { "TIMED OUT after $Seconds s — last check below — " } else { "" }
-    $flat = (($head + $text) -split "`r?`n" | Where-Object { $_.Trim() -ne "" }) -join " | "
-    if ($flat.Length -gt 60000) { $flat = $flat.Substring(0, 60000) }
+    $head = if ($hung) { "TIMED OUT after ${Seconds}s — last finished check below — " } else { "" }
+    $flat = $head + (($text -split "`r?`n" | Where-Object { $_.Trim() -ne "" }) -join " | ")
 
     if ($code -ne 0) {
-        Write-Output "::error title=selftest-exit-$code::$flat"
+        Write-Host "::error title=selftest-FAILED (exit $code)::see the chunked notices above"
     } else {
-        Write-Output "::notice title=selftest-passed::$flat"
+        Write-Host "::notice title=selftest-PASSED::all checks green"
     }
-    return $code
+    Write-Annotations -Flat $flat -Title "selftest-output"
+
+    return [int]$code
 }
