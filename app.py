@@ -235,9 +235,17 @@ def run_selftest() -> int:
 
     check("version", lambda: config.VERSION)
     check("frozen exe", is_frozen)
-    check("data dir", lambda: config.DATA_DIR if os.access(config.DATA_DIR, os.W_OK) else (_ for _ in ()).throw(OSError("not writable")))
+    def data_dir_probe():
+        probe = os.path.join(config.DATA_DIR, ".write-test")
+        with open(probe, "w", encoding="utf-8") as fh:
+            fh.write("ok")
+        os.remove(probe)
+        return config.DATA_DIR
+
+    check("data dir", data_dir_probe)
     check("administrator", config.is_admin)
-    check("ui folder", lambda: config.UI_DIR if os.path.isdir(config.UI_DIR) else (_ for _ in ()).throw(FileNotFoundError(config.UI_DIR)))
+    check("ui folder", lambda: config.UI_DIR if os.path.isdir(config.UI_DIR)
+          else (_ for _ in ()).throw(FileNotFoundError(config.UI_DIR)))
     for name in ("index.html", "app.css", "app.js", "assets/zyoon.ico"):
         check(f"ui/{name}", lambda n=name: os.path.join(config.UI_DIR, n)
               if os.path.isfile(os.path.join(config.UI_DIR, n)) else (_ for _ in ()).throw(FileNotFoundError(n)))
