@@ -642,7 +642,8 @@ def run_selftest() -> int:
     except OSError:
         pass
     print(f"\nRESULT: {verdict}", flush=True)
-    if not _has_console() and not os.environ.get("ZYOON_SILENT_DIALOGS"):
+    # Only a double-clicked *windowed* exe needs a dialog — never block scripted runs.
+    if _is_frozen() and not _has_console() and not os.environ.get("ZYOON_SILENT_DIALOGS"):
         _msgbox(report, "Zyoon self-test", 0x40 if ok else 0x10)
     # Leave immediately: a stuck probe thread (WMI / driver query) must never keep
     # the frozen exe alive after the report has been written.
@@ -715,7 +716,7 @@ def run_diag() -> int:
             fh.write(report + "\n")
     except OSError:
         pass
-    if not _has_console():
+    if _is_frozen() and not _has_console() and not os.environ.get("ZYOON_SILENT_DIALOGS"):
         _msgbox(report, "Zyoon connection report", 0x40)
     return 0
 
