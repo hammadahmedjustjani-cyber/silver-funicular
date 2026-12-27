@@ -18,6 +18,15 @@ import time
 import webbrowser
 
 
+# remembered before we silence anything: a --windowed exe arrives with sys.stdout None
+_ORIG_STDOUT = sys.stdout
+
+
+def no_console_output() -> bool:
+    """True only for a double-clicked windowed build (no usable stdout at all)."""
+    return _ORIG_STDOUT is None
+
+
 def _fix_stdio() -> None:
     """A --windowed exe has no stdout/stderr. Without this every stray print()
     raises AttributeError and the app dies before it can show anything."""
@@ -643,7 +652,7 @@ def run_selftest() -> int:
         pass
     print(f"\nRESULT: {verdict}", flush=True)
     # Only a double-clicked *windowed* exe needs a dialog — never block scripted runs.
-    if _is_frozen() and not _has_console() and not os.environ.get("ZYOON_SILENT_DIALOGS"):
+    if no_console_output() and not os.environ.get("ZYOON_SILENT_DIALOGS"):
         _msgbox(report, "Zyoon self-test", 0x40 if ok else 0x10)
     # Leave immediately: a stuck probe thread (WMI / driver query) must never keep
     # the frozen exe alive after the report has been written.
@@ -716,7 +725,7 @@ def run_diag() -> int:
             fh.write(report + "\n")
     except OSError:
         pass
-    if _is_frozen() and not _has_console() and not os.environ.get("ZYOON_SILENT_DIALOGS"):
+    if no_console_output() and not os.environ.get("ZYOON_SILENT_DIALOGS"):
         _msgbox(report, "Zyoon connection report", 0x40)
     return 0
 
