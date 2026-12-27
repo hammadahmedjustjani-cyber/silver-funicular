@@ -19,7 +19,22 @@ network tweaks, 30 one-click Windows fixes — aur har cheez revertible.
 
 ---
 
-## 1. Quick start (2 minutes)
+## 0. Ready-made EXE (no Python needed)
+
+**Download:** [`Zyoon.exe` (8.8 MB)](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v3.0.0/Zyoon.exe)
+· [release page](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/tag/v3.0.0)
+(built automatically on a Windows runner by `.github/workflows/build-exe.yml`)
+
+1. `Zyoon.exe` download karein, kisi bhi folder mein rakhein.
+2. Double-click → UAC par **Yes** (unsigned build hai, is liye SmartScreen aaye to
+   "More info → Run anyway").
+3. **Automation → Silent Windows auto-start** ON kar dein. Bas.
+
+Khud build karna ho to `Build EXE.bat` chalayein (Python + `pip install pyinstaller` chahiye).
+
+---
+
+## 1. Quick start from source (2 minutes)
 
 **Zaroori:** Windows 10/11 (x64) + Python 3.10 ya newer (python.org se, "Add to PATH" tick karke).
 
