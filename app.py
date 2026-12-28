@@ -965,6 +965,8 @@ def main():
     parser.add_argument("--install", action="store_true", help="install Zyoon into this user profile and exit")
     parser.add_argument("--uninstall", action="store_true", help="remove Zyoon from this user profile and exit")
     parser.add_argument("--no-elevate", dest="no_elevate", action="store_true")
+    parser.add_argument("--ui-screenshot", dest="ui_screenshot", default="",
+                        help="save the window to a .bmp and exit (CI)")
     parser.add_argument("--register-autostart", dest="register_autostart", action="store_true")
     parser.add_argument("--remove-autostart", dest="remove_autostart", action="store_true")
     args, _unknown = parser.parse_known_args()   # never die on a stray argument
@@ -981,6 +983,11 @@ def main():
 
     if args.diag:
         return sys.exit(run_diag())
+
+    if getattr(args, "ui_screenshot", ""):
+        from zyoon import desktop as desktop_mod
+
+        return sys.exit(desktop_mod.screenshot(args.ui_screenshot))
 
     if getattr(args, "register_autostart", False):
         from zyoon import autostart

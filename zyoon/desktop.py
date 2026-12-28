@@ -1417,6 +1417,84 @@ def launch(start_section: str = "overview", with_tray: bool = True) -> int:
     return 0
 
 
+def _capture(hwnd: int, width: int, height: int, path: str) -> bool:
+    """Renders a window to a 32-bit BMP with GDI — no third-party modules."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    gdi32 = ctypes.windll.gdi32
+    hdc = user32.GetWindowDC(hwnd)
+    memdc = gdi32.CreateCompatibleDC(hdc)
+    bitmap = gdi32.CreateCompatibleBitmap(hdc, width, height)
+    if not memdc or not bitmap:
+        return False
+    gdi32.SelectObject(memdc, bitmap)
+
+    class Header(ctypes.Structure):
+        _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG),
+                    ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD),
+                    ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                    ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
+                    ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD),
+                    ("biClrImportant", wintypes.DWORD)]
+
+    if not user32.PrintWindow(hwnd, memdc, 2):  # PW_RENDERFULLCONTENT
+        gdi32.BitBlt(memdc, 0, 0, width, height, hdc, 0, 0, 0x00CC0020)
+    head = Header()
+    head.biSize = ctypes.sizeof(Header)
+    head.biWidth = width
+    head.biHeight = -height  # top-down, so the BMP is not upside down
+    head.biPlanes = 1
+    head.biBitCount = 32
+    head.biCompression = 0
+    buf = ctypes.create_string_buffer(width * height * 4)
+    lines = gdi32.GetDIBits(memdc, bitmap, 0, height, buf, ctypes.byref(head), 0)
+    gdi32.DeleteObject(bitmap)
+    gdi32.DeleteDC(memdc)
+    user32.ReleaseDC(hwnd, hdc)
+    if not lines:
+        return False
+    info = ctypes.string_at(ctypes.byref(head), ctypes.sizeof(head))
+    header = b"BM" + (14 + len(info) + len(buf.raw)).to_bytes(4, "little") + b"\0\0\0\0" + \
+        (14 + len(info)).to_bytes(4, "little") + info
+    with open(path, "wb") as fh:
+        fh.write(header)
+        fh.write(buf.raw)
+    return True
+
+
+def screenshot(path: str) -> int:
+    """`Zyoon.exe --ui-screenshot out.bmp` — CI uses this to eyeball the real window."""
+    if not config.IS_WINDOWS:
+        print("[skip] screenshots need Windows", flush=True)
+        return 0
+    app = ZyoonDesktop(start_section="overview", with_tray=False)
+    app.geometry("1400x920+20+20")
+    app.update_idletasks()
+    app.update()
+    result = {"ok": False}
+
+    def grab() -> None:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetParent(app.winfo_id()) or app.winfo_id()
+        rect = (ctypes.c_long * 4)()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        width, height = rect[2] - rect[0], rect[3] - rect[1]
+        if width <= 0 or height <= 0:
+            width, height = app.winfo_width(), app.winfo_height()
+        result["ok"] = _capture(hwnd, width, height, path)
+        print(f"[{'OK' if result['ok'] else 'FAIL'}] screenshot {width}x{height} -> {path}",
+              flush=True)
+        app.after(50, lambda: app.on_close(force=True))
+
+    app.after(1400, grab)
+    app.mainloop()
+    return 0 if result["ok"] else 1
+
+
 def ui_selftest(verbose: bool = True) -> int:
     """Builds every screen once and reports what it found — used by CI.
 

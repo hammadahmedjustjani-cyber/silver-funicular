@@ -131,6 +131,23 @@ jobs:
             Write-Output "::notice title=desktop-ui::$flat"
           }
 
+      - name: Capture a picture of the real window
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          # Renders the actual Tk window with GDI so a human can see the layout.
+          $bmp = Join-Path $env:TEMP "zyoon-ui.bmp"
+          & "dist\Zyoon-debug.exe" --ui-screenshot $bmp
+          if (-not (Test-Path $bmp)) {
+            Write-Output "::warning title=shot::the window did not render a screenshot"
+            exit 0
+          }
+          Add-Type -AssemblyName System.Drawing
+          $img = [System.Drawing.Image]::FromFile($bmp)
+          $img.Save("dist\zyoon-ui.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          Write-Output "::notice title=shot::window $($img.Width)x$($img.Height) · png $((Get-Item 'dist\zyoon-ui.png').Length) bytes"
+          $img.Dispose()
+
       - name: Windowed exe writes its report and exits (no console at all)
         shell: pwsh
         timeout-minutes: 6
@@ -408,6 +425,7 @@ jobs:
             dist/Zyoon-4.0.0-source.zip
             dist/Zyoon-Setup.exe
             dist/Check-Zyoon.bat
+            dist/zyoon-ui.png
           retention-days: 30
           if-no-files-found: warn
 
