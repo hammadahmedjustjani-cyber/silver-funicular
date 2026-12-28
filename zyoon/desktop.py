@@ -1043,7 +1043,8 @@ class ZyoonDesktop(tk.Tk):
     def _feature_card(self, p: P, x, y, w, f: dict) -> float:
         kind = f.get("kind")
         on = self._is_on(f)
-        inner = w - 62
+        has_switch = f.get("kind") == "setting" and f.get("setting")
+        inner = w - (108 if has_switch else 62)
         title_h = p.text_h(f.get("title", ""), "feat", inner)
         desc_h = p.text_h(f.get("desc", ""), "tiny", inner)
         badges = []
@@ -1220,7 +1221,10 @@ class ZyoonDesktop(tk.Tk):
             p.text(p.x + col + 44, ry, str(name)[:34], "small", T["txt2"])
             ry += 30
         if not titles:
-            p.text(p.x + col + 28, ry, "No launcher titles found — scan again.", "tiny", T["dim"])
+            p.text(p.x + col + 28, ry, "No launcher titles found on this PC.", "tiny", T["dim"])
+            p.button(p.x + col + 28, ry + 24, "Scan for games",
+                     lambda: self._run_tool_by("detect", "game"), "default", h=28, font="btn_sm",
+                     icon="search")
         p.y = y0 + max(h, h2) + 18
 
         self._section_label(p, "Game mode tweaks")

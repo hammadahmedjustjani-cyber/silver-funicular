@@ -31,12 +31,12 @@ Zyoon 4 is a **real desktop window** (tkinter) — it does not open Chrome or Ed
 |---|---|
 | **`Zyoon-Setup.exe`** | Recommended. Standard installer: folder, Desktop shortcut, optional start-with-Windows, uninstaller in *Apps & features*. |
 | `Zyoon.exe` | Portable single file. Inside the app: **Install → Install on this PC**. |
-| `Zyoon-4.0.0-folder.zip` | Portable folder, if antivirus blocks the single exe. |
+| `Zyoon-4.1.0-folder.zip` | Portable folder, if antivirus blocks the single exe. |
 | `Check-Zyoon.bat` | Diagnostic report: put it next to the exe and double-click. |
 
 [Latest release](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/latest) ·
-[`Zyoon-Setup.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v4.0.0/Zyoon-Setup.exe) ·
-[`Zyoon.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v4.0.0/Zyoon.exe)
+[`Zyoon-Setup.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v4.1.0/Zyoon-Setup.exe) ·
+[`Zyoon.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v4.1.0/Zyoon.exe)
 
 1. `Zyoon-Setup.exe` chalayein → *Next* → *Install* (per-user install, admin ki zaroorat nahi).
 2. Desktop ya Start Menu se **Zyoon Optimizer** kholein — window foran khulti hai.
