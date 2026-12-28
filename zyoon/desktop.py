@@ -56,6 +56,7 @@ F_BODY = (FONT, 10)
 F_SMALL = (FONT, 9)
 F_TINY = (FONT, 8)
 F_METRIC = (FONT, 22, "bold")
+F_METRIC_S = (FONT, 18, "bold")
 
 
 def _ui() -> dict:
@@ -558,14 +559,16 @@ class ZyoonDesktop(tk.Tk):
             elif key == "disk":
                 info = getattr(self, "_disk", None) or {}
                 self._set_metric(ref, f"{info.get('free_gb', '—')} GB", 1 - info.get("pct", 0) / 100,
-                                 sub=f"{info.get('drive', 'C:')} free of {info.get('total_gb', '—')} GB")
+                                 sub=f"{info.get('drive', 'C:')} · {info.get('total_gb', '—')} GB total")
 
     def _set_metric(self, ref: dict, value: str, ratio: float, sub: str | None = None):
         try:
             ref["value"].configure(text=value)
             if sub is not None and ref.get("sub") is not None:
                 ref["sub"].configure(text=sub)
-            ref["bar"].coords(ref["fill"], 0, 0, max(2, int(188 * max(0.0, min(1.0, ratio)))), 5)
+            width = ref["bar"].winfo_width() or 150
+            ref["bar"].coords(ref["fill"], 0, 0,
+                              max(2, int(width * max(0.0, min(1.0, ratio)))), 5)
         except tk.TclError:
             pass
 
@@ -794,7 +797,8 @@ class ZyoonDesktop(tk.Tk):
             outer, inner = self.w.card(row)
             outer.pack(side="left", fill="both", expand=True, padx=(0, 8))
             self.w.label(inner, title.upper(), font=F_TINY, fg=T["faint"]).pack(anchor="w")
-            value = self.w.label(inner, "—", font=F_METRIC, bg=T["card"])
+            value = self.w.label(inner, "—", font=F_METRIC_S if key == "disk" else F_METRIC,
+                                 bg=T["card"])
             value.pack(anchor="w", pady=(2, 0))
             sub = self.w.label(inner, "", font=F_TINY, fg=T["dim"], bg=T["card"])
             sub.pack(anchor="w")
@@ -1471,13 +1475,15 @@ def screenshot(path: str) -> int:
     if not config.IS_WINDOWS:
         print("[skip] screenshots need Windows", flush=True)
         return 0
+    try:
+        monitor.MONITOR.start()
+    except Exception:  # noqa: BLE001
+        pass
     app = ZyoonDesktop(start_section="overview", with_tray=False)
     app.update_idletasks()
     app.update()
-    try:  # let the monitor deliver a first real sample
-        app._tick()  # noqa: SLF001
-    except Exception:  # noqa: BLE001
-        pass
+    for delay in (600, 1400):  # real CPU/RAM numbers, not zeros
+        app.after(delay, lambda: app._tick())  # noqa: SLF001
     result = {"ok": False}
 
     def grab() -> None:
