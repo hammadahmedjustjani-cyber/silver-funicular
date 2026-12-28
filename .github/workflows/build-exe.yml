@@ -136,17 +136,20 @@ jobs:
         timeout-minutes: 5
         run: |
           # Renders the actual Tk window with GDI so a human can see the layout.
-          $bmp = Join-Path $env:TEMP "zyoon-ui.bmp"
-          & "dist\Zyoon-debug.exe" --ui-screenshot $bmp
-          if (-not (Test-Path $bmp)) {
-            Write-Output "::warning title=shot::the window did not render a screenshot"
-            exit 0
-          }
           Add-Type -AssemblyName System.Drawing
-          $img = [System.Drawing.Image]::FromFile($bmp)
-          $img.Save("dist\zyoon-ui.png", [System.Drawing.Imaging.ImageFormat]::Png)
-          Write-Output "::notice title=shot::window $($img.Width)x$($img.Height) · png $((Get-Item 'dist\zyoon-ui.png').Length) bytes"
-          $img.Dispose()
+          foreach ($view in @("overview", "settings", "repair", "games")) {
+            $bmp = Join-Path $env:TEMP "zyoon-$view.bmp"
+            & "dist\Zyoon-debug.exe" --ui-screenshot $bmp --ui-view $view
+            if (-not (Test-Path $bmp)) {
+              Write-Output "::warning title=shot::no screenshot for $view"
+              continue
+            }
+            $name = if ($view -eq "overview") { "dist\zyoon-ui.png" } else { "dist\zyoon-ui-$view.png" }
+            $img = [System.Drawing.Image]::FromFile($bmp)
+            $img.Save($name, [System.Drawing.Imaging.ImageFormat]::Png)
+            Write-Output "::notice title=shot::$view $($img.Width)x$($img.Height) · $((Get-Item $name).Length) bytes"
+            $img.Dispose()
+          }
 
       - name: Windowed exe writes its report and exits (no console at all)
         shell: pwsh
@@ -412,6 +415,12 @@ jobs:
           if (-not (Test-Path "dist\zyoon-ui.png")) { Write-Output "no picture this run"; exit 0 }
           New-Item -ItemType Directory -Force docs | Out-Null
           Copy-Item "dist\zyoon-ui.png" "docs\ui-preview.png" -Force
+          foreach ($extra in @("settings", "repair", "games")) {
+            if (Test-Path "dist\zyoon-ui-$extra.png") {
+              Copy-Item "dist\zyoon-ui-$extra.png" "docs\ui-$extra.png" -Force
+              git add "docs\ui-$extra.png"
+            }
+          }
           git config user.name "Zyoon Builder"
           git config user.email "builder@zyoon.local"
           git add docs/ui-preview.png

@@ -967,6 +967,8 @@ def main():
     parser.add_argument("--no-elevate", dest="no_elevate", action="store_true")
     parser.add_argument("--ui-screenshot", dest="ui_screenshot", default="",
                         help="save the window to a .bmp and exit (CI)")
+    parser.add_argument("--ui-view", dest="ui_view", default="overview",
+                        help="which screen to capture with --ui-screenshot")
     parser.add_argument("--register-autostart", dest="register_autostart", action="store_true")
     parser.add_argument("--remove-autostart", dest="remove_autostart", action="store_true")
     args, _unknown = parser.parse_known_args()   # never die on a stray argument
@@ -987,7 +989,7 @@ def main():
     if getattr(args, "ui_screenshot", ""):
         from zyoon import desktop as desktop_mod
 
-        return sys.exit(desktop_mod.screenshot(args.ui_screenshot))
+        return sys.exit(desktop_mod.screenshot(args.ui_screenshot, view=args.ui_view))
 
     if getattr(args, "register_autostart", False):
         from zyoon import autostart

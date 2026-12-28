@@ -798,6 +798,15 @@ class ZyoonDesktop(tk.Tk):
                         fill=T["violet_tx"])
 
     # ── hero ────────────────────────────────────────────────────────────
+    def _clip_outside(self, p: P, x, y, w, h):
+        """Paints the page background around a card so overdraw (glow) is clipped."""
+        c = p.c
+        cw = max(p.w + 2 * p.x, self.cv.winfo_width(), 800)
+        c.create_rectangle(0, 0, cw, y, fill=T["bg"], outline="")
+        c.create_rectangle(0, y + h, cw, y + h + 2400, fill=T["bg"], outline="")
+        c.create_rectangle(0, y, x, y + h, fill=T["bg"], outline="")
+        c.create_rectangle(x + w, y, cw + 40, y + h, fill=T["bg"], outline="")
+
     def _hero(self, p: P, x, y, w, h):
         p.card(x, y, w, h, 20, T["card"], T["line"])
         if w > 800:  # the orb needs room; below that the copy takes the card
@@ -821,6 +830,7 @@ class ZyoonDesktop(tk.Tk):
                 rrect(p.c, ocx + dx - 13, ocy + dy - 13, ocx + dx + 13, ocy + dy + 13, 8,
                       T["hi"], T["line2"], 1)
                 draw_icon(p.c, icon, ocx + dx, ocy + dy, 12, T["mut"])
+            self._clip_outside(p, x, y, w, h)
 
         px = x + 28
         self._eyebrow(p, px, y + 24, "One-click engine", "sparkles")
@@ -864,6 +874,7 @@ class ZyoonDesktop(tk.Tk):
             "p": p, "value": val_id, "unit": unit_id, "x": x + 16, "y": y + 41,
             "spark": spark_id, "sx": x + 16, "sy": y + h - 44, "sw": w - 32, "sh": 28,
             "color": color, "gauge": None, "unit_label": unit,
+            "scale": 100.0 if key != "temp" else float((self._ui().get("thermal_limit") or 82)),
         }
         g = p.gauge(x + w - 40, y + 44, 21, pct, color, f"{pct * 100:.0f}%")
         self._live_metrics[key]["gauge"] = g
@@ -889,8 +900,9 @@ class ZyoonDesktop(tk.Tk):
                                            hist, ref["color"])
                 if ref.get("gauge"):
                     arc, label = ref["gauge"]
+                    frac = v / ref.get("scale", 100.0)
                     if arc:
-                        self.cv.itemconfigure(arc, extent=-359.9 * max(0.0, min(1.0, v / 100.0)))
+                        self.cv.itemconfigure(arc, extent=-359.9 * max(0.0, min(1.0, frac)))
                     self.cv.itemconfigure(label, text=f"{v:.0f}%")
             except Exception:  # noqa: BLE001
                 self._live_metrics.pop(key, None)
@@ -990,15 +1002,16 @@ class ZyoonDesktop(tk.Tk):
             ("RAM reclaimed", f"{freed / 1024:.2f} GB" if freed > 1024 else f"{freed:.0f} MB"),
             ("Mode", "Live · elevated" if config.is_admin() else "Live · not elevated"),
         ]
-        h = 50 + len(rows) * 26 + 12 + 30 + 14
+        heights = [12 + p.text_h(str(v)[:60], "small", w - 32) + 6 for _, v in rows]
+        h = 48 + sum(heights) + 12 + 44
         p.card(x, y, w, h, 16, T["card"], T["line"])
         p.icon("cpu", x + 22, y + 22, 15, T["mut"])
         p.text(x + 36, y + 14, "This machine", "title", T["txt"])
-        ry = y + 46
-        for label, value in rows:
+        ry = y + 44
+        for (label, value), row_h in zip(rows, heights):
             p.text(x + 16, ry, label, "tiny", T["dim"])
-            p.text(x + 16, ry + 11, value[:46], "small", T["txt2"], width=w - 32)
-            ry += 26
+            p.text(x + 16, ry + 11, str(value)[:60], "small", T["txt2"], width=w - 32)
+            ry += row_h
         p.hr(x + 16, ry + 2, w - 32)
         bw = (w - 32 - 8) / 2
         p.button(x + 16, ry + 14, "Compatibility", lambda: self._run_tool_by("safe_checks", "compat"),
@@ -1137,9 +1150,11 @@ class ZyoonDesktop(tk.Tk):
              f"limit {s.get('thermal_limit', 82)}°C" if s.get("thermal_balancer") else "monitor off",
              float(m.get("temp") or 0)),
         ]
+        limit = float(s.get("thermal_limit", 82) or 82)
         for i, (key, label, colour, unit, foot, value) in enumerate(metrics):
+            pct = value / limit if key == "temp" else value / 100.0
             self._metric_card(p, x + i * (cw + gap), p.y, cw, 138, key, label, colour, unit, foot,
-                              value, value / 100.0)
+                              value, pct)
         p.y += 138 + 14
 
         col_w = (w - 24) / 3
