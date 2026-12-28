@@ -1,1427 +1,1801 @@
-"""Zyoon desktop UI — a real Windows window (tkinter), no browser involved.
+"""Zyoon Optimizer — the native Windows window.
 
-Layout
-------
-    ┌───────────┬────────────────────────────────────────────────────────────┐
-    │  ZYOON    │  Overview        CPU   RAM   TEMP       [Boost] [Pause]   │
-    │  01 … 09  ├────────────────────────────────────────────────────────────┤
-    │  Games    │                                                            │
-    │  Install  │   scrollable content: live cards, one per feature           │
-    │  Settings │                                                            │
-    │  Logs     ├────────────────────────────────────────────────────────────┤
-    │  v4.0.0   │  job progress · last log line · tray/mode                  │
-    └───────────┴────────────────────────────────────────────────────────────┘
+This is a real Tk window, not a browser: no Chromium, no HTTP, no localhost.
+Everything is painted on canvases so the look matches the web design system
+(onyx palette, violet/cyan accents, rings, sparklines) pixel for pixel:
 
-Everything long-running (registry work, cleaners, updaters) runs on a worker
-thread; results come back through a queue and are applied on the Tk thread only.
+  ┌────┬──────────────────────────────────────────────┐
+  │rail│ top bar: status · search · chips · actions   │
+  │ 66 ├──────────────────────────────────────────────┤
+  │ px │ scrollable content (hero, cards, features)   │
+  └────┴──────────────────────────────────────────────┘
 """
+
 from __future__ import annotations
 
+import math
 import os
 import queue
-import subprocess
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk
+import tkinter.font as tkfont
 
-from . import config, engine, games, installer, jobs, logbus, monitor, store, tools, winapi
+from . import catalog, config, engine, installer, logbus, monitor, store, sysinfo, tools
 
-# ── theme ───────────────────────────────────────────────────────────────────
+# ── palette (identical to zyoon/ui/app.css) ────────────────────────────────
 T = {
-    "bg": "#0a0e13",
-    "panel": "#0f1520",
-    "panel_hi": "#151d2a",
-    "card": "#121a25",
-    "card_hi": "#17202d",
-    "border": "#212e3d",
-    "text": "#e9eff7",
-    "dim": "#8fa0b5",
-    "faint": "#5a6a7d",
-    "accent": "#3d9dfd",
-    "accent_dark": "#1b6bc4",
-    "ok": "#33c46b",
-    "ok_bg": "#12291d",
-    "warn": "#f0a832",
-    "warn_bg": "#2a2110",
-    "bad": "#ef4a5b",
-    "bad_bg": "#2a1418",
-    "chip": "#1a2431",
+    "bg": "#08080a", "bg2": "#0a0a0d", "panel": "#0d0d11", "card": "#101014",
+    "card2": "#14141a", "hi": "#17171f", "line": "#1d1d24", "line2": "#2a2a34",
+    "txt": "#f4f4f7", "txt2": "#c9c9d2", "mut": "#8b8b96", "dim": "#5c5c68",
+    "accent": "#8b5cf6", "accent2": "#22d3ee", "accent3": "#f472b6",
+    "ok": "#3ddc97", "warn": "#f5a524", "bad": "#f4525f",
+    "violet_tx": "#c4b5fd", "ok_tx": "#86efac", "warn_tx": "#fcd34d", "bad_tx": "#fca5a5",
+    "raise": "#1e1e28", "raise2": "#363642", "switch_off": "#23232d",
 }
 
-FONT = "Segoe UI"
-F_TITLE = (FONT, 17, "bold")
-F_H2 = (FONT, 12, "bold")
-F_BODY = (FONT, 10)
-F_SMALL = (FONT, 9)
-F_TINY = (FONT, 8)
-F_METRIC = (FONT, 22, "bold")
-F_METRIC_S = (FONT, 18, "bold")
+
+def rgb(hex_color: str) -> tuple[int, int, int]:
+    hex_color = hex_color.lstrip("#")
+    return int(hex_color[0:2], 16), int(hex_color[2:4], 16), int(hex_color[4:6], 16)
 
 
-def _ui() -> dict:
-    return store.STORE.settings
+def mix(a: str, b: str, t: float) -> str:
+    """Linear blend — Tk has no alpha, so translucency is baked into the colour."""
+    (r1, g1, b1), (r2, g2, b2) = rgb(a), rgb(b)
+    t = max(0.0, min(1.0, t))
+    return "#%02x%02x%02x" % (round(r1 + (r2 - r1) * t), round(g1 + (g2 - g1) * t),
+                              round(b1 + (b2 - b1) * t))
 
 
-# ── small widget helpers ────────────────────────────────────────────────────
-class Widgets:
-    """Tiny factory of themed widgets so the views stay readable."""
+def lighten(color: str, amount: float) -> str:
+    return mix(color, "#ffffff", amount)
 
-    def __init__(self, app: "ZyoonDesktop"):
+
+def darken(color: str, amount: float) -> str:
+    return mix(color, "#000000", amount)
+
+
+# ── tiny line icons (same shapes as the web SVG set) ───────────────────────
+ICONS = {
+    "home": [("line", (.18, .46, .5, .2, .82, .46)), ("line", (.27, .44, .27, .82, .73, .82, .73, .44))],
+    "bolt": [("poly", (.58, .1, .28, .56, .47, .56, .4, .9, .72, .42, .52, .42))],
+    "cpu": [("rect", (.3, .3, .7, .7)), ("rect", (.43, .43, .57, .57)),
+            ("line", (.5, .12, .5, .3)), ("line", (.5, .7, .5, .88)),
+            ("line", (.12, .5, .3, .5)), ("line", (.7, .5, .88, .5))],
+    "gpu": [("rect", (.12, .28, .88, .74)), ("oval", (.62, .51, .11)), ("line", (.26, .74, .26, .84))],
+    "temp": [("line", (.42, .22, .42, .58)), ("line", (.58, .22, .58, .58)),
+             ("oval", (.5, .68, .17)), ("line", (.5, .18, .5, .2))],
+    "disk": [("rect", (.14, .28, .86, .72)), ("line", (.14, .5, .86, .5)), ("line", (.72, .61, .8, .61))],
+    "shield": [("poly", (.5, .1, .84, .24, .78, .62, .5, .9, .22, .62, .16, .24)),
+               ("line", (.36, .48, .47, .6, .66, .37))],
+    "sparkles": [("poly", (.44, .12, .5, .38, .74, .44, .5, .5, .44, .78, .38, .5, .14, .44, .38, .38)),
+                 ("poly", (.76, .6, .79, .72, .9, .75, .79, .79, .76, .9, .73, .79, .62, .75, .73, .72))],
+    "gauge": [("arc", (.5, .55, .38, 160, 220)), ("line", (.5, .55, .68, .38)), ("line", (.34, .74, .66, .74))],
+    "rocket": [("line", (.35, .65, .2, .8)), ("line", (.42, .78, .3, .9)),
+               ("poly", (.55, .18, .82, .28, .72, .55, .45, .72, .3, .5))],
+    "trash": [("line", (.16, .28, .84, .28)), ("line", (.38, .2, .62, .2)),
+              ("poly", (.24, .3, .76, .3, .7, .86, .3, .86)), ("line", (.42, .42, .42, .74)),
+              ("line", (.58, .42, .58, .74))],
+    "wrench": [("arc", (.35, .38, .22, 30, 220)), ("line", (.47, .5, .82, .84)), ("line", (.72, .74, .86, .6))],
+    "wifi": [("arc", (.5, .74, .38, 210, 120)), ("arc", (.5, .74, .24, 210, 120)), ("oval", (.5, .78, .05))],
+    "download": [("line", (.5, .14, .5, .58)), ("poly", (.34, .44, .5, .62, .66, .44)),
+                 ("poly", (.2, .72, .2, .86, .8, .86, .8, .72))],
+    "play": [("poly", (.36, .22, .78, .5, .36, .78))],
+    "settings": [("oval", (.5, .5, .18)), ("line", (.5, .12, .5, .26)), ("line", (.5, .74, .5, .88)),
+                 ("line", (.12, .5, .26, .5)), ("line", (.74, .5, .88, .5))],
+    "list": [("line", (.3, .28, .86, .28)), ("line", (.3, .5, .86, .5)), ("line", (.3, .72, .86, .72)),
+             ("oval", (.16, .28, .04)), ("oval", (.16, .5, .04)), ("oval", (.16, .72, .04))],
+    "clock": [("oval", (.5, .5, .36)), ("line", (.5, .5, .5, .3)), ("line", (.5, .5, .66, .58))],
+    "search": [("oval", (.44, .44, .28)), ("line", (.64, .64, .84, .84))],
+    "power": [("arc", (.5, .54, .34, 130, 280)), ("line", (.5, .14, .5, .46))],
+    "refresh": [("arc", (.5, .5, .34, 300, 250)), ("poly", (.74, .22, .82, .4, .64, .42))],
+    "check": [("line", (.24, .52, .44, .72, .78, .32))],
+    "arrow": [("line", (.2, .5, .76, .5)), ("poly", (.58, .32, .78, .5, .58, .68))],
+    "eye": [("line", (.12, .5, .3, .32, .7, .32, .88, .5, .7, .68, .3, .68, .12, .5)), ("oval", (.5, .5, .12))],
+    "history": [("arc", (.5, .52, .33, 40, 290)), ("line", (.5, .52, .5, .34)),
+                ("line", (.5, .52, .64, .6)), ("poly", (.17, .32, .2, .5, .36, .46))],
+    "install": [("rect", (.18, .18, .82, .82)), ("line", (.5, .32, .5, .62)),
+                ("poly", (.38, .5, .5, .64, .62, .5))],
+    "sliders": [("line", (.14, .3, .86, .3)), ("oval", (.38, .3, .07)), ("line", (.14, .56, .86, .56)),
+                ("oval", (.62, .56, .07)), ("line", (.14, .8, .7, .8))],
+    "globe": [("oval", (.5, .5, .34)), ("line", (.16, .5, .84, .5)), ("arc", (.5, .5, .34, 0, 180))],
+    "layers": [("poly", (.5, .14, .86, .34, .5, .54, .14, .34)), ("line", (.14, .52, .5, .72, .86, .52)),
+               ("line", (.14, .68, .5, .88, .86, .68))],
+    "x": [("line", (.3, .3, .7, .7)), ("line", (.7, .3, .3, .7))],
+    "minus": [("line", (.26, .5, .74, .5))],
+    "plus": [("line", (.26, .5, .74, .5)), ("line", (.5, .26, .5, .74))],
+    "dot": [("oval", (.5, .5, .16))],
+}
+
+
+def draw_icon(cv: tk.Canvas, name: str, cx: float, cy: float, size: float, color: str,
+              tags=(), width: float = 0) -> list:
+    """Draws one line icon centred on (cx, cy)."""
+    ops = ICONS.get(name, ICONS["dot"])
+    lw = width or max(1.0, size / 9.0)
+    made = []
+    for op in ops:
+        kind, data = op[0], op[1]
+        if kind == "line":
+            pts = []
+            for i in range(0, len(data), 2):
+                pts.extend([cx + (data[i] - 0.5) * size, cy + (data[i + 1] - 0.5) * size])
+            if len(pts) >= 4:
+                made.append(cv.create_line(*pts, fill=color, width=lw, capstyle="round",
+                                           joinstyle="round", tags=tags))
+        elif kind == "poly":
+            pts = []
+            for i in range(0, len(data), 2):
+                pts.extend([cx + (data[i] - 0.5) * size, cy + (data[i + 1] - 0.5) * size])
+            made.append(cv.create_polygon(*pts, fill="", outline=color, width=lw,
+                                          joinstyle="round", tags=tags))
+        elif kind == "rect":
+            x1, y1, x2, y2 = data
+            made.append(cv.create_rectangle(cx + (x1 - 0.5) * size, cy + (y1 - 0.5) * size,
+                                            cx + (x2 - 0.5) * size, cy + (y2 - 0.5) * size,
+                                            outline=color, width=lw, tags=tags))
+        elif kind == "oval":
+            x, y, r = data
+            made.append(cv.create_oval(cx + (x - 0.5) * size - r * size, cy + (y - 0.5) * size - r * size,
+                                       cx + (x - 0.5) * size + r * size, cy + (y - 0.5) * size + r * size,
+                                       outline=color, width=lw, tags=tags))
+        elif kind == "arc":
+            x, y, r, start, extent = data
+            made.append(cv.create_arc(cx + (x - 0.5) * size - r * size, cy + (y - 0.5) * size - r * size,
+                                      cx + (x - 0.5) * size + r * size, cy + (y - 0.5) * size + r * size,
+                                      start=start, extent=extent, style="arc", outline=color,
+                                      width=lw, tags=tags))
+    return made
+
+
+def round_points(x1: float, y1: float, x2: float, y2: float, r: float, steps: int = 6) -> list:
+    """Point list for a rounded rectangle (Tk has no rounded primitives)."""
+    r = max(0.0, min(r, (x2 - x1) / 2.0, (y2 - y1) / 2.0))
+    pts: list[float] = []
+    corners = ((x2 - r, y1 + r, -90, 0), (x2 - r, y2 - r, 0, 90),
+               (x1 + r, y2 - r, 90, 180), (x1 + r, y1 + r, 180, 270))
+    for cx, cy, a0, a1 in corners:
+        for i in range(steps + 1):
+            ang = math.radians(a0 + (a1 - a0) * i / steps)
+            pts.extend([cx + r * math.cos(ang), cy + r * math.sin(ang)])
+    return pts
+
+
+def rrect(cv: tk.Canvas, x1, y1, x2, y2, r, fill, outline="", width=1, tags=()):
+    return cv.create_polygon(round_points(x1, y1, x2, y2, r), fill=fill or "",
+                             outline=outline or "", width=width if outline else 0,
+                             joinstyle="round", tags=tags)
+
+
+def wrap_lines(text: str, font: tkfont.Font, width: float) -> list[str]:
+    lines: list[str] = []
+    for para in str(text).split("\n"):
+        cur = ""
+        for word in para.split():
+            trial = f"{cur} {word}".strip()
+            if not cur or font.measure(trial) <= width:
+                cur = trial
+            else:
+                lines.append(cur)
+                cur = word
+        lines.append(cur)
+    return lines
+
+
+def text_height(text: str, font: tkfont.Font, width: float) -> float:
+    return len(wrap_lines(text, font, width)) * font.metrics("linespace")
+
+
+# ── painter: HTML-ish layout helpers on top of a Canvas ────────────────────
+class P:
+    def __init__(self, app: "ZyoonDesktop", cv: tk.Canvas, width: int):
         self.app = app
+        self.c = cv
+        self.w = width
+        self.x = 0.0
+        self.y = 0.0
+        self._seq = 0
+        self.F = app.F
 
-    def frame(self, parent, bg=None, **kw):
-        return tk.Frame(parent, bg=bg or T["bg"], bd=0, highlightthickness=0, **kw)
+    # ids
+    def tag(self, base: str) -> str:
+        self._seq += 1
+        return f"{base}{self._seq}"
 
-    def label(self, parent, text, font=F_BODY, fg=None, bg=None, wrap=0, anchor="w", **kw):
-        return tk.Label(parent, text=text, font=font, fg=fg or T["text"], bg=bg or T["bg"],
-                        anchor=anchor, justify="left", wraplength=wrap, bd=0,
-                        highlightthickness=0, **kw)
+    def text(self, x, y, s, font="body", color=None, anchor="nw", width=None, tags=()):
+        return self.c.create_text(x, y, text=s, font=self.F[font], anchor=anchor,
+                                  fill=color or T["txt"], width=width or 0, tags=tags)
 
-    def button(self, parent, text, command, kind="ghost", width=0, font=F_SMALL):
-        palette = {
-            "primary": (T["accent"], "#ffffff", T["accent_dark"]),
-            "ok": (T["ok"], "#04140a", "#2aa257"),
-            "danger": (T["bad"], "#ffffff", "#c53a49"),
-            "ghost": (T["panel_hi"], T["text"], T["card_hi"]),
-            "quiet": (T["card"], T["dim"], T["card_hi"]),
-        }[kind]
-        bg, fg, active = palette
-        btn = tk.Button(parent, text=text, command=command, font=font, bg=bg, fg=fg,
-                        activebackground=active, activeforeground=fg, relief="flat", bd=0,
-                        highlightthickness=0, cursor="hand2", padx=12, pady=5,
-                        disabledforeground=T["faint"])
-        if width:
-            btn.configure(width=width)
-        return btn
+    def text_h(self, s, font="body", width=400) -> float:
+        return text_height(s, self.F[font], width)
 
-    def chip(self, parent, text, tone="accent", bg=None):
-        tones = {
-            "accent": (T["accent"], "#0f2437"),
-            "ok": (T["ok"], T["ok_bg"]),
-            "warn": (T["warn"], T["warn_bg"]),
-            "bad": (T["bad"], T["bad_bg"]),
-            "mute": (T["dim"], T["chip"]),
+    def card(self, x, y, w, h, r=16, fill=None, outline=None, tags=()):
+        return rrect(self.c, x, y, x + w, y + h, r, fill or T["card"],
+                     outline if outline is not None else T["line"], 1, tags)
+
+    def hr(self, x, y, w, color=None):
+        self.c.create_line(x, y, x + w, y, fill=color or T["line"], width=1)
+
+    def icon(self, name, cx, cy, size, color, tags=()):
+        return draw_icon(self.c, name, cx, cy, size, color, tags)
+
+    def pill(self, x, y, label, kind="", font="pill", icon=None):
+        f = self.F[font]
+        tw = f.measure(label) + (16 if icon else 0)
+        h = 22
+        w = tw + 18
+        colors = {
+            "": (T["card2"], T["line2"], T["txt2"]),
+            "violet": (mix(T["accent"], T["bg"], 0.86), mix(T["accent"], T["bg"], 0.62), T["violet_tx"]),
+            "ok": (mix(T["ok"], T["bg"], 0.88), mix(T["ok"], T["bg"], 0.7), T["ok_tx"]),
+            "warn": (mix(T["warn"], T["bg"], 0.88), mix(T["warn"], T["bg"], 0.7), T["warn_tx"]),
+            "bad": (mix(T["bad"], T["bg"], 0.86), mix(T["bad"], T["bg"], 0.68), T["bad_tx"]),
         }
-        fg, base = tones.get(tone, tones["mute"])
-        return tk.Label(parent, text=text, font=(FONT, 8, "bold"), fg=fg, bg=bg or base,
-                        padx=8, pady=2, bd=0, highlightthickness=0)
+        bg, line, fg = colors.get(kind, colors[""])
+        rrect(self.c, x, y, x + w, y + h, 11, bg, line, 1)
+        tx = x + 9 + (16 if icon else 0)
+        if icon:
+            self.icon(icon, x + 16, y + 11, 12, fg)
+        self.c.create_text(tx, y + 11, text=label, font=f, anchor="w", fill=fg)
+        return w
 
-    def card(self, parent, pad=16):
-        outer = tk.Frame(parent, bg=T["card"], bd=0, highlightthickness=1,
-                         highlightbackground=T["border"])
-        inner = tk.Frame(outer, bg=T["card"])
-        inner.pack(fill="both", expand=True, padx=pad, pady=pad)
-        return outer, inner
+    def button(self, x, y, label, cmd=None, kind="default", w=None, h=32, font="btn", icon=None):
+        f = self.F[font]
+        pad = 13
+        tw = f.measure(label)
+        if w is None:
+            w = tw + pad * 2 + (18 if icon else 0)
+        styles = {
+            "default": (T["hi"], T["line2"], T["txt"], T["raise"]),
+            "primary": ("#ffffff", "#ffffff", "#0a0a0d", "#f1f1f4"),
+            "violet": (T["accent"], lighten(T["accent"], .25), "#ffffff", lighten(T["accent"], .08)),
+            "ghost": ("", "", T["mut"], T["raise"]),
+            "danger": (mix(T["bad"], T["bg"], .86), mix(T["bad"], T["bg"], .62), T["bad_tx"],
+                       mix(T["bad"], T["bg"], .78)),
+        }
+        bg, line, fg, hover = styles.get(kind, styles["default"])
+        tag = self.tag("btn")
+        body = rrect(self.c, x, y, x + w, y + h, 9 if h <= 32 else 11, bg or T["card"], line, 1,
+                     tags=(tag,))
+        items = [body]
+        cx = x + w / 2
+        if icon:
+            icon_x = x + pad + 6
+            items += self.icon(icon, icon_x, y + h / 2, 13, fg, tags=(tag,))
+            tx = icon_x + 12
+            items.append(self.c.create_text(tx, y + h / 2, text=label, font=f, anchor="w",
+                                            fill=fg, tags=(tag,)))
+        else:
+            items.append(self.c.create_text(cx, y + h / 2, text=label, font=f, anchor="center",
+                                            fill=fg, tags=(tag,)))
+        if cmd is not None and self.app.alive:
+            self.c.tag_bind(tag, "<Button-1>", lambda e: cmd())
+            self.c.tag_bind(tag, "<Enter>", lambda e: [
+                self.c.itemconfig(i, fill=hover) if self.c.type(i) in ("polygon", "rectangle") else None
+                for i in items])
+            self.c.tag_bind(tag, "<Leave>", lambda e: [
+                self.c.itemconfig(i, fill=bg or T["card"]) if self.c.type(i) in ("polygon", "rectangle")
+                else None for i in items])
+        return w
 
-    def divider(self, parent, pad=0):
-        line = tk.Frame(parent, bg=T["border"], height=1)
-        line.pack(fill="x", pady=pad)
-        return line
+    def switch(self, x, y, on: bool, cmd, scale=1.0):
+        w, h = 38 * scale, 22 * scale
+        tag = self.tag("sw")
+        track = rrect(self.c, x, y, x + w, y + h, h / 2,
+                      T["accent"] if on else T["switch_off"],
+                      lighten(T["accent"], .3) if on else "#2e2e3a", 1, tags=(tag,))
+        knob_r = (h - 4) / 2
+        kx = x + w - 2 - knob_r if on else x + 2 + knob_r
+        knob = self.c.create_oval(kx - knob_r, y + h / 2 - knob_r, kx + knob_r, y + h / 2 + knob_r,
+                                  fill="#ffffff" if on else "#8a8a97", outline="", tags=(tag,))
+        if cmd is not None and self.app.alive:
+            self.c.tag_bind(tag, "<Button-1>", lambda e: cmd())
+            self.c.tag_bind(tag, "<Enter>", lambda e: self.c.configure(cursor="hand2"))
+        return w, (track, knob)
+
+    def gauge(self, cx, cy, r, pct, color, label):
+        self.c.create_oval(cx - r, cy - r, cx + r, cy + r, outline=mix("#ffffff", T["bg"], 0.93),
+                           width=4)
+        extent = -359.9 * max(0.0, min(1.0, pct))
+        arc = None
+        if abs(extent) > 1:
+            arc = self.c.create_arc(cx - r, cy - r, cx + r, cy + r, start=90, extent=extent,
+                                    style="arc", outline=color, width=4)
+        txt = self.c.create_text(cx, cy, text=label, font=self.F["tiny"], fill=T["txt2"])
+        return arc, txt
+
+    def spark(self, x, y, w, h, values, color):
+        base = mix("#ffffff", T["bg"], 0.94)
+        self.c.create_line(x, y + h, x + w, y + h, fill=base, width=1)
+        pts = [v for v in values if isinstance(v, (int, float))][-40:]
+        if len(pts) < 2:
+            return None
+        lo, hi = min(pts), max(pts)
+        span = max(1e-6, hi - lo)
+        step = w / (len(pts) - 1)
+        coords = []
+        for i, v in enumerate(pts):
+            coords.extend([x + i * step, y + h - 2 - (v - lo) / span * (h - 4)])
+        return self.c.create_line(*coords, fill=color, width=2, smooth=True)
 
 
-# ── main window ─────────────────────────────────────────────────────────────
+# ── the window ────────────────────────────────────────────────────────────
+RAIL = [
+    ("overview", "home", "Overview"),
+    ("daemon", "rocket", "Automation"),
+    ("cpu", "cpu", "CPU & Power"),
+    ("gpu", "gpu", "GPU Power"),
+    ("latency", "gauge", "FPS & Latency"),
+    ("updates", "download", "Updates"),
+    ("cleaner", "trash", "Cleaner"),
+    ("network", "wifi", "Network"),
+    ("repair", "wrench", "Repair"),
+    ("safety", "shield", "Safety"),
+    ("games", "play", "Games"),
+    ("install", "install", "Install"),
+    ("settings", "sliders", "Settings"),
+    ("logs", "list", "Activity log"),
+]
+
+GUARDS = [
+    ("ram_guard", "Smart RAM guard", "Trims working sets and purges standby memory"),
+    ("game_detector", "Game detector", "Switches tweaks the moment a game starts"),
+    ("priority_booster", "Priority booster", "High CPU + I/O priority for the game"),
+    ("ecoqos", "EcoQoS for idle apps", "Throttles background apps instead of the game"),
+    ("thermal_balancer", "Thermal balancer", "Balances \u2192 Ultimate Performance on temperature"),
+    ("hourly_cleaner", "Hourly cleaner", "Temp files and clipboard, quietly"),
+    ("tray_daemon", "Tray daemon", "Keeps running after the window closes"),
+    ("autostart", "Start with Windows", "Silent scheduled task, no UAC prompt"),
+]
+
+
+def config_sections() -> list:
+    return list(getattr(catalog, "SECTIONS", []))
+
+
 class ZyoonDesktop(tk.Tk):
+    """The whole application window."""
+
     def __init__(self, start_section: str = "overview", with_tray: bool = True):
         super().__init__()
-        self.w = Widgets(self)
+        self.withdraw()
+        self.alive = True
+        self.strict = False
+        self.with_tray = with_tray
+        self.view = start_section if start_section in {r[0] for r in RAIL} else "overview"
+        self.query = ""
         self.events: queue.Queue = queue.Queue()
-        self._views: dict[str, tk.Frame] = {}
-        self._nav_items: dict[str, dict] = {}
-        self._current = ""
-        self._job: dict | None = None
-        self._job_cursor = 0
-        self._busy = False
-        self._wrap_targets: list[tuple[tk.Label, int]] = []
-        self._metrics: dict[str, dict] = {}
         self._tray = None
         self._closed = False
-        self._log_snapshot: list = []
+        self._rendering = False
+        self._sig = ""
+        self._live_metrics: dict = {}
+        self._chips: dict = {}
+        self._toast_after = None
+        self._job_title = ""
+        self._job_started = 0.0
+        self._rail_items: dict = {}
+        self._last_width = 0
 
-        self.title(f"{config.APP_NAME} {config.VERSION}")
-        screen_w, screen_h = self.winfo_screenwidth(), self.winfo_screenheight()
-        win_w, win_h = min(1280, max(1000, screen_w - 80)), min(850, max(660, screen_h - 90))
-        self.geometry(f"{win_w}x{win_h}+{max(0, (screen_w - win_w) // 2)}+{max(0, (screen_h - win_h) // 2)}")
-        self.minsize(980, 620)
+        self.F = self._make_fonts()
+        self.sysinfo = self._sysinfo()
+        self.disk = self._disk()
+        self.snap = self._snapshot()
+        self.insights = self._insights()
+        self.games_list = self._games()
+
         self.configure(bg=T["bg"])
+        self.title(f"{config.APP_NAME} {config.VERSION}")
+        try:
+            ico = os.path.join(config.UI_DIR, "assets", "zyoon.ico")
+            if os.path.isfile(ico):
+                self.iconbitmap(ico)
+        except Exception:  # noqa: BLE001
+            pass
+        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        win_w, win_h = min(1320, max(1020, sw - 80)), min(880, max(680, sh - 96))
+        self.geometry(f"{win_w}x{win_h}+{max(0, (sw - win_w) // 2)}+{max(0, (sh - win_h) // 2)}")
+        self.minsize(1000, 640)
+
+        self._build()
+        self._start_tray()
+        self.deiconify()
+        self.after(60, lambda: self.render(keep_scroll=False))
+        self.after(1200, self._tick)
         self.protocol("WM_DELETE_WINDOW", self.on_close)
-        self._set_icon()
-        self._init_style()
-        self._build_shell()
-        if with_tray:
-            self._start_tray()
-        self.show(start_section)
-        self.after(150, self._pump)
-        self.after(800, self._tick)
 
-    # ── window chrome ───────────────────────────────────────────────────
-    def _set_icon(self):
-        for name in ("zyoon.ico", "zyoon.png"):
-            path = os.path.join(config.UI_DIR, "assets", name)
-            if os.path.isfile(path):
-                try:
-                    self.iconbitmap(path) if name.endswith(".ico") else self.tk.call(
-                        "wm", "iconphoto", self._w, tk.PhotoImage(file=path))
-                except Exception:  # noqa: BLE001
-                    pass
-                break
-
-    def _init_style(self):
-        try:
-            ttk.Style(self).theme_use("clam")
-        except Exception:  # noqa: BLE001
-            pass
-        style = ttk.Style(self)
-        try:
-            style.configure("Zyoon.Vertical.TScrollbar", background=T["panel_hi"],
-                            troughcolor=T["bg"], bordercolor=T["bg"], arrowcolor=T["dim"],
-                            darkcolor=T["panel_hi"], lightcolor=T["panel_hi"], width=10)
-            style.map("Zyoon.Vertical.TScrollbar", background=[("active", T["border"])])
-            style.configure("Zyoon.Horizontal.TScale", background=T["card"],
-                            troughcolor=T["panel_hi"], bordercolor=T["border"])
-            style.configure("Zyoon.TCombobox", fieldbackground=T["panel_hi"],
-                            background=T["panel_hi"], foreground=T["text"],
-                            arrowcolor=T["dim"], bordercolor=T["border"])
-        except Exception:  # noqa: BLE001
-            pass
-
-    def _build_shell(self):
-        self.grid_columnconfigure(1, weight=1)
-        self.grid_rowconfigure(0, weight=1)
-        self._build_sidebar()
-
-        body = tk.Frame(self, bg=T["bg"])
-        body.grid(row=0, column=1, sticky="nsew")
-        body.grid_columnconfigure(0, weight=1)
-        body.grid_rowconfigure(1, weight=1)
-
-        self.topbar = tk.Frame(body, bg=T["bg"])
-        self.topbar.grid(row=0, column=0, sticky="ew")
-        self._build_topbar()
-
-        wrap = tk.Frame(body, bg=T["bg"])
-        wrap.grid(row=1, column=0, sticky="nsew")
-        wrap.grid_rowconfigure(0, weight=1)
-        wrap.grid_columnconfigure(0, weight=1)
-        self.canvas = tk.Canvas(wrap, bg=T["bg"], highlightthickness=0, bd=0)
-        self.canvas.grid(row=0, column=0, sticky="nsew")
-        self.scroll = ttk.Scrollbar(wrap, orient="vertical", command=self.canvas.yview,
-                                    style="Zyoon.Vertical.TScrollbar")
-        self.scroll.grid(row=0, column=1, sticky="ns")
-        self.canvas.configure(yscrollcommand=self.scroll.set)
-        self.content = tk.Frame(self.canvas, bg=T["bg"])
-        self._content_window = self.canvas.create_window((0, 0), window=self.content, anchor="nw")
-        self.content.bind("<Configure>",
-                          lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
-        self.canvas.bind("<Configure>", self._on_canvas_resize)
-        self.bind_all("<MouseWheel>", self._on_wheel)
-
-        self.statusbar = tk.Frame(body, bg=T["panel"])
-        self.statusbar.grid(row=2, column=0, sticky="ew")
-        self._build_statusbar()
-
-    def _build_sidebar(self):
-        side = tk.Frame(self, bg=T["panel"], width=246)
-        side.grid(row=0, column=0, sticky="ns")
-        side.pack_propagate(False)
-        self.sidebar = side
-
-        brand = tk.Frame(side, bg=T["panel"], height=78)
-        brand.pack(fill="x")
-        brand.pack_propagate(False)
-        mark = tk.Canvas(brand, width=44, height=44, bg=T["panel"], highlightthickness=0)
-        mark.place(x=18, y=24)
-        mark.create_rectangle(2, 2, 42, 42, fill=T["accent"], outline="")
-        mark.create_text(22, 22, text="Z", fill="#06121f", font=(FONT, 20, "bold"))
-        self.w.label(brand, "ZYOON", font=(FONT, 14, "bold")).place(x=74, y=26)
-        self.w.label(brand, f"Optimizer {config.VERSION}", font=(FONT, 8), fg=T["dim"]).place(x=75, y=48)
-
-        nav_host = tk.Frame(side, bg=T["panel"])
-        nav_host.pack(fill="both", expand=True, padx=10, pady=(4, 0))
-
-        entries = [("overview", "Overview", "•")]
-        for sec in config_sections():
-            entries.append((sec["id"], sec["title"], f"{sec['num']:02d}"))
-        entries += [("games", "Games", "10"), ("install", "Install", "11"),
-                    ("settings", "Settings", "12"), ("logs", "Activity log", "13")]
-
-        for sid, title, num in entries:
-            row = tk.Frame(nav_host, bg=T["panel"], cursor="hand2")
-            row.pack(fill="x", pady=1)
-            accent = tk.Frame(row, bg=T["panel"], width=3)
-            accent.pack(side="left", fill="y")
-            numl = tk.Label(row, text=num, font=(FONT, 8, "bold"), fg=T["faint"], bg=T["panel"],
-                            width=3, anchor="w")
-            numl.pack(side="left", padx=(8, 0))
-            text = tk.Label(row, text=title, font=F_BODY, fg=T["dim"], bg=T["panel"], anchor="w")
-            text.pack(side="left", padx=(2, 8), pady=3)
-            widgets = (row, accent, numl, text)
-            for widget in widgets:
-                widget.bind("<Button-1>", lambda e, s=sid: self.show(s))
-                widget.bind("<Enter>", lambda e, ws=widgets, s=sid: self._nav_hover(ws, s, True))
-                widget.bind("<Leave>", lambda e, ws=widgets, s=sid: self._nav_hover(ws, s, False))
-            self._nav_items[sid] = {"row": row, "accent": accent, "num": numl, "text": text}
-
-        foot = tk.Frame(side, bg=T["panel"])
-        foot.pack(fill="x", pady=(2, 8))
-        self.w.divider(foot, pad=(14, 6))
-        self.mode_label = self.w.label(foot, f"v{config.VERSION} · window mode",
-                                       font=F_TINY, fg=T["faint"])
-        self.mode_label.pack(fill="x", padx=18)
-        install_label = self.w.label(foot, "Install on this PC", font=(FONT, 9, "underline"),
-                                     fg=T["accent"])
-        install_label.pack(fill="x", padx=18, pady=(6, 0))
-        install_label.configure(cursor="hand2")
-        install_label.bind("<Button-1>", lambda e: self.show("install"))
-
-    def _nav_hover(self, widgets, sid, inside: bool):
-        if sid == self._current:
-            return
-        for widget in widgets:
+    # ── small data helpers ──────────────────────────────────────────────
+    @staticmethod
+    def _make_fonts() -> dict:
+        def f(size, weight="normal", family="Segoe UI"):
             try:
-                widget.configure(bg=T["panel_hi"] if inside else T["panel"])
+                return tkfont.Font(family=family, size=size, weight=weight)
             except tk.TclError:
-                pass
+                return tkfont.Font(size=size, weight=weight)
 
-    def _build_topbar(self):
-        left = tk.Frame(self.topbar, bg=T["bg"])
-        left.pack(side="left", padx=(22, 0), pady=(16, 0), anchor="n")
-        self.title_label = self.w.label(left, "Overview", font=F_TITLE)
-        self.title_label.pack(anchor="w")
-        self.sub_label = self.w.label(left, "", font=F_SMALL, fg=T["dim"])
-        self.sub_label.pack(anchor="w", pady=(2, 0))
-
-        right = tk.Frame(self.topbar, bg=T["bg"])
-        right.pack(side="right", padx=(0, 22), pady=(14, 0), anchor="n")
-
-        chips = tk.Frame(right, bg=T["bg"])
-        chips.pack(anchor="e")
-        self.chip_cpu = self.w.chip(chips, "CPU —", "mute")
-        self.chip_cpu.pack(side="left", padx=(0, 6))
-        self.chip_ram = self.w.chip(chips, "RAM —", "mute")
-        self.chip_ram.pack(side="left", padx=(0, 6))
-        self.chip_temp = self.w.chip(chips, "TEMP —", "mute")
-        self.chip_temp.pack(side="left", padx=(0, 6))
-        self.chip_mode = self.w.chip(chips, "PREVIEW", "accent")
-        self.chip_mode.pack(side="left")
-
-        actions = tk.Frame(right, bg=T["bg"])
-        actions.pack(anchor="e", pady=(8, 0))
-        self.w.button(actions, "Boost now", self.action_boost, "primary").pack(side="left", padx=(0, 6))
-        self.w.button(actions, "Game mode", self.action_game_mode).pack(side="left", padx=(0, 6))
-        self.w.button(actions, "Flush network", self.action_flush).pack(side="left", padx=(0, 6))
-        self.pause_button = self.w.button(actions, "Pause guards", self.action_pause)
-        self.pause_button.pack(side="left")
-
-    def _build_statusbar(self):
-        left = tk.Frame(self.statusbar, bg=T["panel"])
-        left.pack(side="left", padx=18, pady=7)
-        self.status_label = self.w.label(left, "Ready", font=F_TINY, fg=T["dim"], bg=T["panel"])
-        self.status_label.pack(side="left")
-        self.progress = tk.Canvas(self.statusbar, width=150, height=6, bg=T["panel"],
-                                  highlightthickness=0)
-        self.progress.pack(side="left", padx=(12, 0))
-        self._progress_rect = self.progress.create_rectangle(0, 0, 0, 6, fill=T["accent"], outline="")
-        self._progress_visible = False
-
-        self.status_right = self.w.label(self.statusbar, "", font=F_TINY, fg=T["faint"],
-                                         bg=T["panel"], anchor="e")
-        self.status_right.pack(side="right", padx=18, pady=7)
-
-    # ── tray ────────────────────────────────────────────────────────────
-    def _start_tray(self):
-        try:
-            from .tray import Tray
-
-            self._tray = Tray({
-                "open": lambda: self.events.put(("tray", "open")),
-                "boost": lambda: self.events.put(("tray", "boost")),
-                "game_mode": lambda: self.events.put(("tray", "game_mode")),
-                "flush_network": lambda: self.events.put(("tray", "flush")),
-                "pause": lambda: self.events.put(("tray", "pause")),
-                "logs": lambda: self.events.put(("tray", "logs")),
-                "exit": lambda: self.events.put(("tray", "exit")),
-            })
-            if self._tray.start():
-                self.mode_label.configure(text=f"v{config.VERSION} · tray active")
-            else:
-                self.mode_label.configure(text=f"v{config.VERSION} · tray unavailable")
-        except Exception as exc:  # noqa: BLE001
-            logbus.warn(f"Tray icon unavailable: {exc}", "ui")
-            self.mode_label.configure(text=f"v{config.VERSION} · no tray")
-
-    # ── view switching ──────────────────────────────────────────────────
-    def show(self, sid: str, force: bool = False):
-        if not force and sid == self._current and sid in self._views:
-            return
-        self._current = sid
-        for frame in self._views.values():
-            frame.pack_forget()
-        view = self._views.get(sid)
-        if view is None or force:
-            if view is not None:
-                view.destroy()
-            view = self._build_view(sid)
-            self._views[sid] = view
-        view.pack(fill="both", expand=True)
-        self.canvas.yview_moveto(0)
-        self._highlight_nav(sid)
-        self._update_titles(sid)
-
-    def _highlight_nav(self, sid: str):
-        for key, parts in self._nav_items.items():
-            active = key == sid
-            bg = T["panel_hi"] if active else T["panel"]
-            for widget in (parts["row"], parts["num"], parts["text"]):
-                try:
-                    widget.configure(bg=bg)
-                except tk.TclError:
-                    pass
-            parts["accent"].configure(bg=T["accent"] if active else T["panel"])
-            parts["num"].configure(fg=T["accent"] if active else T["faint"])
-            parts["text"].configure(fg=T["text"] if active else T["dim"])
-
-    def _update_titles(self, sid: str):
-        titles = {s["id"]: (s["title"], s["sub"]) for s in config_sections()}
-        titles.update({
-            "overview": ("Overview", "Live system state, guards and quick actions"),
-            "games": ("Games", "Detected titles, game mode and per-game boosting"),
-            "install": ("Install", "Put Zyoon on this PC with a desktop shortcut"),
-            "settings": ("Settings", "Guards, thresholds and window behaviour"),
-            "logs": ("Activity log", "Every action and error, newest first"),
-        })
-        title, sub = titles.get(sid, ("Zyoon", ""))
-        self.title_label.configure(text=title)
-        self.sub_label.configure(text=sub)
-
-    # ── scroll / wrap ───────────────────────────────────────────────────
-    def _on_canvas_resize(self, event):
-        try:
-            self.canvas.itemconfigure(self._content_window, width=event.width)
-            width = event.width
-            for label, offset in list(self._wrap_targets):
-                try:
-                    label.configure(wraplength=max(280, width - offset))
-                except tk.TclError:
-                    self._wrap_targets.remove((label, offset))
-        except Exception:  # noqa: BLE001
-            pass
-
-    def _on_wheel(self, event):
-        try:
-            widget = self.winfo_containing(*self.winfo_pointerxy())
-            while widget is not None:
-                if widget is self.canvas:
-                    self.canvas.yview_scroll(int(-event.delta / 120), "units")
-                    return
-                widget = getattr(widget, "master", None)
-        except Exception:  # noqa: BLE001
-            pass
-
-    # ── background work ─────────────────────────────────────────────────
-    def run_task(self, label: str, fn):
-        if self._busy:
-            self.toast("Ek kaam abhi chal raha hai — thora intezar karein", "warn")
-            return
-        self._busy = True
-        self.set_status(f"{label}…")
-        logbus.info(f"{label} started", "ui")
-
-        def work():
-            try:
-                result = fn()
-            except Exception as exc:  # noqa: BLE001
-                result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
-            self.events.put(("task", label, result))
-
-        threading.Thread(target=work, daemon=True).start()
-
-    def track_job(self, job):
-        if not job:
-            return
-        payload = job.as_dict() if hasattr(job, "as_dict") else job
-        self._job = payload
-        self._job_cursor = 0
-        self.set_status(f"{payload.get('title', 'Working')}…")
-
-    def _pump(self):
-        try:
-            while True:
-                kind, *rest = self.events.get_nowait()
-                if kind == "task":
-                    label, result = rest
-                    self._busy = False
-                    self._after_task(label, result)
-                elif kind == "tray":
-                    self._tray_action(rest[0])
-                elif kind == "refresh":
-                    self.show(self._current, force=True)
-        except queue.Empty:
-            pass
-        except Exception as exc:  # noqa: BLE001
-            logbus.error(f"UI event error: {exc}", "ui")
-        if not self._closed:
-            self.after(150, self._pump)
-
-    def _after_task(self, label: str, result):
-        result = result if isinstance(result, dict) else {"ok": True, "message": str(result)}
-        message = result.get("message") or result.get("error") or "done"
-        if result.get("job") or result.get("job_id"):
-            self.track_job(result.get("job"))
-        tone = "ok" if result.get("ok") else "warn"
-        self.toast(f"{label}: {message}"[:150], tone)
-        self.set_status("Ready")
-        self.show(self._current, force=True)
-
-    def _tray_action(self, name: str):
-        if name == "open":
-            self.deiconify()
-            self.lift()
-            self.focus_force()
-        elif name == "boost":
-            self.action_boost()
-        elif name == "game_mode":
-            self.action_game_mode()
-        elif name == "flush":
-            self.action_flush()
-        elif name == "pause":
-            self.action_pause()
-        elif name == "logs":
-            self.deiconify()
-            self.show("logs")
-        elif name == "exit":
-            self.on_close(force=True)
-
-    # ── status helpers ──────────────────────────────────────────────────
-    def set_status(self, text: str):
-        try:
-            self.status_label.configure(text=text[:110])
-        except tk.TclError:
-            pass
-
-    def toast(self, text: str, tone: str = "accent"):
-        color = {"ok": T["ok"], "warn": T["warn"], "bad": T["bad"]}.get(tone, T["accent"])
-        try:
-            box = tk.Frame(self, bg=T["card_hi"], highlightthickness=1, highlightbackground=color)
-            tk.Label(box, text=text, font=F_SMALL, fg=T["text"], bg=T["card_hi"],
-                     padx=14, pady=9, wraplength=460, justify="left").pack()
-            box.place(relx=0.98, rely=0.95, anchor="se")
-            self.after(4200, box.destroy)
-        except tk.TclError:
-            pass
-
-    # ── live tick ───────────────────────────────────────────────────────
-    def _tick(self):
-        try:
-            self._update_metrics()
-            self._update_job()
-            self._update_log_footer()
-        except Exception as exc:  # noqa: BLE001
-            logbus.warn(f"UI tick error: {exc}", "ui")
-        if not self._closed:
-            self.after(1000, self._tick)
-
-    def _update_metrics(self):
-        snap = monitor.MONITOR.snapshot()
-        cpu = round(snap.get("cpu") or 0)
-        ram = (snap.get("ram") or {}).get("pct") or 0
-        temp = snap.get("temp") or 0
-        self.chip_cpu.configure(text=f"CPU {cpu}%",
-                                fg=T["warn"] if cpu > 85 else T["text"])
-        self.chip_ram.configure(text=f"RAM {ram:.0f}%",
-                                fg=T["warn"] if ram > 88 else T["text"])
-        self.chip_temp.configure(text=f"TEMP {temp:.0f}°C" if temp else "TEMP —",
-                                 fg=T["bad"] if temp >= 85 else T["text"])
-        admin = config.is_admin()
-        mode = "LIVE · ADMIN" if admin and config.IS_WINDOWS else "LIVE · LIMITED"
-        if snap.get("paused"):
-            self.chip_mode.configure(text="PAUSED", fg=T["warn"], bg=T["warn_bg"])
-        elif snap.get("game_mode"):
-            self.chip_mode.configure(text="GAME MODE", fg=T["ok"], bg=T["ok_bg"])
-        else:
-            self.chip_mode.configure(text=mode, fg=T["accent"] if admin else T["dim"],
-                                     bg=T["chip"])
-        try:
-            self.pause_button.configure(
-                text="Resume guards" if _ui().get("paused") else "Pause guards")
-        except tk.TclError:
-            pass
-
-        for key, ref in self._metrics.items():
-            if key == "cpu":
-                self._set_metric(ref, f"{cpu}%", cpu / 100)
-            elif key == "ram":
-                used = (snap.get("ram") or {}).get("used_mb") or 0
-                total = (snap.get("ram") or {}).get("total_mb") or 1
-                self._set_metric(ref, f"{ram:.0f}%", ram / 100,
-                                 sub=f"{used / 1024:.1f} / {total / 1024:.1f} GB")
-            elif key == "temp":
-                self._set_metric(ref, f"{temp:.0f}°C" if temp else "—", min(1, (temp or 0) / 100))
-            elif key == "disk":
-                info = getattr(self, "_disk", None) or {}
-                self._set_metric(ref, f"{info.get('free_gb', '—')} GB", 1 - info.get("pct", 0) / 100,
-                                 sub=f"{info.get('drive', 'C:')} · {info.get('total_gb', '—')} GB total")
-
-    def _set_metric(self, ref: dict, value: str, ratio: float, sub: str | None = None):
-        try:
-            ref["value"].configure(text=value)
-            if sub is not None and ref.get("sub") is not None:
-                ref["sub"].configure(text=sub)
-            width = ref["bar"].winfo_width() or 150
-            ref["bar"].coords(ref["fill"], 0, 0,
-                              max(2, int(width * max(0.0, min(1.0, ratio)))), 5)
-        except tk.TclError:
-            pass
-
-    def _update_job(self):
-        if not self._job:
-            return
-        job_id = self._job.get("id")
-        if not job_id:
-            return
-        data = jobs.get(job_id, self._job_cursor)
-        if not data:
-            self._job = None
-            self._clear_progress()
-            return
-        self._job_cursor += len(data.get("lines") or [])
-        for line in data.get("lines") or []:
-            level = line.get("level")
-            if level in ("ok", "warn", "error"):
-                self.set_status(f"{line.get('msg', '')}")
-        progress = int(data.get("progress") or 0)
-        self._show_progress(progress)
-        if data.get("status") in ("done", "error"):
-            result = data.get("result") or {}
-            tone = "ok" if result.get("ok") else "bad"
-            self.toast(f"{data.get('title', 'Job')}: {result.get('message', data['status'])}", tone)
-            self._job = None
-            self._clear_progress()
-            self.show(self._current, force=True)
-        else:
-            self.set_status(f"{data.get('title', 'Working')} · {progress}%")
-
-    def _show_progress(self, pct: int):
-        try:
-            self._progress_visible = True
-            width = max(2, int(150 * max(0, min(100, pct)) / 100))
-            self.progress.coords(self._progress_rect, 0, 0, width, 6)
-            self.progress.itemconfigure(self._progress_rect, fill=T["accent"])
-        except tk.TclError:
-            pass
-
-    def _clear_progress(self):
-        try:
-            self.progress.coords(self._progress_rect, 0, 0, 0, 6)
-        except tk.TclError:
-            pass
-
-    def _update_log_footer(self):
-        try:
-            tail = logbus.tail(1)
-        except Exception:  # noqa: BLE001
-            return
-        if tail:
-            entry = tail[0]
-            text = entry.get("msg") if isinstance(entry, dict) else str(entry)
-            self.status_right.configure(text=f"v{config.VERSION} · {str(text)[:56]}")
-
-    # ── quick actions ───────────────────────────────────────────────────
-    def action_boost(self):
-        self.run_task("Boost", lambda: _tool_result("boost_now"))
-
-    def action_game_mode(self):
-        def work():
-            snap = monitor.MONITOR.snapshot()
-            if snap.get("game_mode"):
-                monitor.MONITOR._leave_game_mode()  # noqa: SLF001 - intentional toggle
-                return {"ok": True, "message": "Game mode off"}
-            games_mod = games.detect_active_game()
-            monitor.MONITOR._enter_game_mode(games_mod or {"name": "Manual"})  # noqa: SLF001
-            return {"ok": True, "message": "Game mode on"}
-
-        self.run_task("Game mode", work)
-
-    def action_flush(self):
-        self.run_task("Flush network", lambda: _tool_result("flush_network"))
-
-    def action_pause(self):
-        def work():
-            paused = not bool(_ui().get("paused"))
-            store.STORE.patch_settings({"paused": paused})
-            if paused:
-                monitor.MONITOR.restore_services()
-                winapi.TIMER.release()
-                logbus.warn("Guards paused", "daemon")
-            else:
-                logbus.ok("Guards resumed", "daemon")
-            return {"ok": True, "message": "Paused" if paused else "Running"}
-
-        self.run_task("Pause guards", work)
-
-    def action_restore_point(self):
-        self.run_task("Restore point", lambda: _tool_result("safe_restore_point"))
-
-    def action_quick_apply(self):
-        def work():
-            core = ["core_unpark", "hags", "ultimate_performance", "mmcss"]
-            done = []
-            for fid in core:
-                if catalog_get(fid):
-                    res = engine.apply(fid)
-                    done.append(f"{fid}:{'ok' if res.get('ok') else 'err'}")
-            return {"ok": True, "message": ", ".join(done) or "nothing to apply"}
-
-        self.run_task("Apply core tweaks", work)
-
-    # ── feature actions ─────────────────────────────────────────────────
-    def apply_feature(self, feature: dict):
-        fid = feature["id"]
-        kind = feature["kind"]
-
-        def work():
-            if kind == "tool":
-                job = tools.run_tool(fid, {})
-                return {"ok": bool(job), "job": job.as_dict() if job else None,
-                        "message": "started" if job else "unknown tool"}
-            res = engine.apply(fid)
-            return res
-
-        self.run_task(feature["title"], work)
-
-    def revert_feature(self, feature: dict):
-        fid = feature["id"]
-
-        def work():
-            return engine.revert(fid)
-
-        self.run_task(f"Revert {feature['title']}", work)
-
-    def run_feature_action(self, feature: dict):
-        """Runs the small 'action' declared by a feature (scan now, sweep RAM…)."""
-        action = feature.get("action") or {}
-        aid = action.get("id")
-        mapping = {
-            "ram_sweep_now": lambda: {"ok": True, "message": f"{monitor.MONITOR.ram_sweep('ui').get('freed_mb', 0)} MB freed"},
-            "detect_games_now": lambda: {"ok": True, "message": f"{len(games.discover(force=True))} games found"},
-            "autostart_status": lambda: {"ok": True, "message": _autostart_state()},
-            "hide_window": lambda: {"ok": True, "message": "Use the tray icon to reopen"},
-            "boost_now": lambda: _tool_result("boost_now"),
+        return {
+            "body": f(10), "small": f(9), "tiny": f(8), "pill": f(8),
+            "btn": f(9), "btn_sm": f(8), "btn_lg": f(10),
+            "h1": f(15, "bold"), "hero": f(19, "bold"), "metric": f(19, "bold"),
+            "label": f(8, "bold"), "title": f(10, "bold"), "feat": f(10, "bold"),
+            "mono": f(8, "normal", "Consolas"), "brand": f(15, "bold"),
         }
-        if aid in mapping:
-            self.run_task(action.get("label", "Run"), mapping[aid])
-        elif catalog_get(feature["id"]) and feature["kind"] == "tool":
-            self.apply_feature(feature)
-        else:
-            self.apply_feature(feature)
 
-    # ── details dialog ──────────────────────────────────────────────────
-    def show_details(self, feature: dict):
-        win = tk.Toplevel(self)
-        win.title(f"{feature['title']} · Zyoon")
-        win.configure(bg=T["bg"])
-        win.geometry("620x560")
-        win.transient(self)
-        head = tk.Frame(win, bg=T["bg"])
-        head.pack(fill="x", padx=22, pady=(20, 8))
-        self.w.label(head, f"{feature['num']:02d} · {feature['title']}", font=F_H2).pack(anchor="w")
-        meta = tk.Frame(head, bg=T["bg"])
-        meta.pack(anchor="w", pady=(6, 0))
-        for text, tone in ((f"Impact {feature.get('impact', 'Medium')}", "accent"),
-                           (f"Risk {feature.get('risk', 'low')}", "ok" if feature.get("risk") == "low" else "warn"),
-                           (feature["kind"].upper(), "mute")):
-            self.w.chip(meta, text, tone).pack(side="left", padx=(0, 6))
-
-        text = tk.Text(win, bg=T["card"], fg=T["text"], font=F_BODY, wrap="word", bd=0,
-                       highlightthickness=1, highlightbackground=T["border"], padx=16, pady=14)
-        text.pack(fill="both", expand=True, padx=22, pady=(8, 12))
-        body = [feature.get("desc", ""), ""]
-        if feature.get("why"):
-            body += ["Why this works", feature["why"], ""]
-        changes = _changes(feature)
-        if changes:
-            body += ["What changes", *changes, ""]
-        if feature.get("tags"):
-            body += ["Tags: " + ", ".join(feature["tags"])]
-        body += ["", f"Section: {feature.get('section', '')} · id: {feature['id']}"]
-        text.insert("1.0", "\n".join(body))
-        text.configure(state="disabled")
-
-        foot = tk.Frame(win, bg=T["bg"])
-        foot.pack(fill="x", padx=22, pady=(0, 18))
-        if feature["kind"] == "tool":
-            self.w.button(foot, "Run now", lambda: (win.destroy(), self.apply_feature(feature)),
-                          "primary").pack(side="right")
-        else:
-            self.w.button(foot, "Apply", lambda: (win.destroy(), self.apply_feature(feature)),
-                          "primary").pack(side="right", padx=(6, 0))
-            self.w.button(foot, "Revert", lambda: (win.destroy(), self.revert_feature(feature))).pack(
-                side="right", padx=(6, 0))
-        self.w.button(foot, "Close", win.destroy, "quiet").pack(side="right")
-
-    # ── view factory ────────────────────────────────────────────────────
-    def _build_view(self, sid: str) -> tk.Frame:
-        frame = tk.Frame(self.content, bg=T["bg"])
-        self._wrap_targets = []
+    @staticmethod
+    def _sysinfo() -> dict:
         try:
-            if sid == "overview":
-                self._view_overview(frame)
-            elif sid == "games":
-                self._view_games(frame)
-            elif sid == "install":
-                self._view_install(frame)
-            elif sid == "settings":
-                self._view_settings(frame)
-            elif sid == "logs":
-                self._view_logs(frame)
-            else:
-                self._view_section(frame, sid)
-        except Exception as exc:  # noqa: BLE001 - a broken view must not kill the window
-            logbus.error(f"Could not build '{sid}': {exc}", "ui")
-            self.w.label(frame, f"Is section ko banane mein masla aaya:\n{exc}",
-                         fg=T["bad"]).pack(anchor="w", padx=24, pady=24)
-        return frame
+            return sysinfo.inventory()
+        except Exception:  # noqa: BLE001
+            return {}
 
-    def _pad(self, parent, top=16):
-        host = tk.Frame(parent, bg=T["bg"])
-        host.pack(fill="both", expand=True, padx=22, pady=(top, 22))
-        return host
-
-    # ── overview ────────────────────────────────────────────────────────
-    def _view_overview(self, parent):
-        host = self._pad(parent)
-        self._metrics = {}
-
-        row = tk.Frame(host, bg=T["bg"])
-        row.pack(fill="x")
-        for key, title in (("cpu", "Processor"), ("ram", "Memory"), ("temp", "Thermals"), ("disk", "Disk")):
-            outer, inner = self.w.card(row)
-            outer.pack(side="left", fill="both", expand=True, padx=(0, 8))
-            self.w.label(inner, title.upper(), font=F_TINY, fg=T["faint"]).pack(anchor="w")
-            value = self.w.label(inner, "—", font=F_METRIC_S if key == "disk" else F_METRIC,
-                                 bg=T["card"])
-            value.pack(anchor="w", pady=(2, 0))
-            sub = self.w.label(inner, "", font=F_TINY, fg=T["dim"], bg=T["card"])
-            sub.pack(anchor="w")
-            bar = tk.Canvas(inner, width=60, height=5, bg=T["card"], highlightthickness=0)
-            bar.pack(fill="x", pady=(8, 2))
-            bar.create_rectangle(0, 0, 60, 5, fill=T["panel_hi"], outline="")
-            fill = bar.create_rectangle(0, 0, 2, 5, fill=T["accent"], outline="")
-            self._metrics[key] = {"value": value, "sub": sub, "bar": bar, "fill": fill}
-
+    @staticmethod
+    def _disk() -> dict:
         try:
             from . import cleaner
 
-            self._disk = cleaner.free_space()
+            return cleaner.free_space() or {}
         except Exception:  # noqa: BLE001
-            self._disk = {}
+            return {}
 
-        mid = tk.Frame(host, bg=T["bg"])
-        mid.pack(fill="x", pady=(12, 0))
-        mid.grid_columnconfigure(0, weight=3)
-        mid.grid_columnconfigure(1, weight=2)
+    @staticmethod
+    def _snapshot() -> dict:
+        try:
+            return monitor.MONITOR.snapshot()
+        except Exception:  # noqa: BLE001
+            return {}
 
-        guards_outer, guards = self.w.card(mid)
-        guards_outer.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
-        self.w.label(guards, "Background guards", font=F_H2, bg=T["card"]).pack(anchor="w")
-        self.w.label(guards, "These keep running in the tray, even with no window open.",
-                     font=F_TINY, fg=T["dim"], bg=T["card"]).pack(anchor="w", pady=(2, 10))
-        for key, title, note in GUARDS:
-            line = tk.Frame(guards, bg=T["card"])
-            line.pack(fill="x", pady=3)
-            on = bool(_ui().get(key))
-            dot = tk.Canvas(line, width=10, height=10, bg=T["card"], highlightthickness=0)
-            dot.pack(side="left", pady=(4, 0))
-            dot.create_oval(1, 1, 9, 9, fill=T["ok"] if on else T["border"], outline="")
-            box = tk.Frame(line, bg=T["card"])
-            box.pack(side="left", fill="x", expand=True, padx=(8, 8))
-            self.w.label(box, title, font=F_SMALL, bg=T["card"]).pack(anchor="w")
-            self.w.label(box, note, font=F_TINY, fg=T["faint"], bg=T["card"]).pack(anchor="w")
-            self.w.button(line, "On" if on else "Off",
-                          lambda k=key, v=on: self._toggle_setting(k, not v),
-                          "ok" if on else "quiet", width=4).pack(side="right")
+    @staticmethod
+    def _games() -> list:
+        try:
+            from . import games
 
-        act_outer, act = self.w.card(mid)
-        act_outer.grid(row=0, column=1, sticky="nsew")
-        self.w.label(act, "Quick actions", font=F_H2, bg=T["card"]).pack(anchor="w")
-        self.w.label(act, "One click, immediate effect.", font=F_TINY, fg=T["dim"], bg=T["card"]).pack(
-            anchor="w", pady=(2, 10))
-        for text, cmd, kind in (("Boost now — trim RAM", self.action_boost, "primary"),
-                                ("Apply the core four tweaks", self.action_quick_apply, "ghost"),
-                                ("Create a restore point", self.action_restore_point, "ghost"),
-                                ("Flush DNS + network", self.action_flush, "ghost"),
-                                ("Restore Windows defaults", self.action_restore_defaults, "danger")):
-            self.w.button(act, text, cmd, kind).pack(fill="x", pady=3)
+            found = games.discover()
+            if isinstance(found, dict):
+                found = found.get("games") or found.get("items") or []
+            return [g for g in list(found or [])][:12]
+        except Exception:  # noqa: BLE001
+            return []
 
-        info_outer, info = self.w.card(host)
-        info_outer.pack(fill="x", pady=(12, 0))
-        self.w.label(info, "This machine", font=F_H2, bg=T["card"]).pack(anchor="w")
-        grid = tk.Frame(info, bg=T["card"])
-        grid.pack(fill="x", pady=(8, 0))
-        sysinfo = _system_info()
-        for index, (key, value) in enumerate(sysinfo):
-            cell = tk.Frame(grid, bg=T["card"])
-            cell.grid(row=index // 3, column=index % 3, sticky="w", padx=(0, 26), pady=3)
-            self.w.label(cell, key, font=F_TINY, fg=T["faint"], bg=T["card"]).pack(anchor="w")
-            self.w.label(cell, value, font=F_SMALL, bg=T["card"]).pack(anchor="w")
+    @staticmethod
+    def _insights() -> list:
+        try:
+            from . import server
 
-        insights = _insights()
-        if insights:
-            ins_outer, ins = self.w.card(host)
-            ins_outer.pack(fill="x", pady=(12, 0))
-            self.w.label(ins, "Suggestions", font=F_H2, bg=T["card"]).pack(anchor="w")
-            for item in insights:
-                line = tk.Frame(ins, bg=T["card"])
-                line.pack(fill="x", pady=4)
-                tone = {"warn": "warn", "info": "accent"}.get(item.get("level", "info"), "mute")
-                self.w.chip(line, item.get("level", "info").upper(), tone).pack(side="left", padx=(0, 8))
-                box = tk.Frame(line, bg=T["card"])
-                box.pack(side="left", fill="x", expand=True)
-                self.w.label(box, item.get("title", ""), font=F_SMALL, bg=T["card"]).pack(anchor="w")
-                lbl = self.w.label(box, item.get("text", ""), font=F_TINY, fg=T["dim"], bg=T["card"],
-                                   wrap=520)
-                lbl.pack(anchor="w")
-                self._wrap_targets.append((lbl, 320))
+            return server.insights() or []
+        except Exception:  # noqa: BLE001
+            return []
 
-    def _toggle_setting(self, key: str, value: bool):
-        def work():
-            store.STORE.patch_settings({key: value})
-            logbus.info(f"Setting {key} → {'on' if value else 'off'}", "ui")
-            return {"ok": True, "message": f"{key} {'on' if value else 'off'}"}
+    @staticmethod
+    def _ui() -> dict:
+        return store.STORE.settings
 
-        self.run_task("Setting", work)
+    @staticmethod
+    def _applied() -> dict:
+        return store.STORE.data.get("applied", {}) or {}
 
-    def action_restore_defaults(self):
-        self.run_task("Restore Windows defaults", lambda: _tool_result("safe_restore_defaults"))
+    def _is_on(self, feature: dict) -> bool:
+        if feature.get("kind") == "setting" and feature.get("setting"):
+            return bool(self._ui().get(feature["setting"]))
+        return feature["id"] in self._applied()
 
-    # ── catalog section ─────────────────────────────────────────────────
-    def _view_section(self, parent, sid: str):
-        host = self._pad(parent)
-        sec = next((s for s in config_sections() if s["id"] == sid), None)
-        if sec is None:
-            self.w.label(host, "Unknown section").pack(anchor="w")
+    def _tool_id(self, *candidates) -> str:
+        ids = [f["id"] for f in catalog.FEATURES if f.get("kind") == "tool"]
+        for cand in candidates:
+            if cand in ids:
+                return cand
+        for cand in candidates:
+            for tid in ids:
+                if cand in tid:
+                    return tid
+        return ""
+
+    def _view_ids(self):
+        return {r[0] for r in RAIL}
+
+    # ── shell ───────────────────────────────────────────────────────────
+    def _build(self):
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(1, weight=1)
+
+        self.rail = tk.Canvas(self, width=66, bg=T["bg"], highlightthickness=0, bd=0)
+        self.rail.grid(row=0, column=0, sticky="ns")
+
+        self.main = tk.Frame(self, bg=T["bg"])
+        self.main.grid(row=0, column=1, sticky="nsew")
+        self.main.grid_rowconfigure(1, weight=1)
+        self.main.grid_columnconfigure(0, weight=1)
+
+        self.top = tk.Canvas(self.main, height=56, bg=T["bg2"], highlightthickness=0, bd=0)
+        self.top.grid(row=0, column=0, sticky="ew")
+
+        body = tk.Frame(self.main, bg=T["bg"])
+        body.grid(row=1, column=0, sticky="nsew")
+        body.grid_rowconfigure(0, weight=1)
+        body.grid_columnconfigure(0, weight=1)
+        self.body = body
+
+        self.cv = tk.Canvas(body, bg=T["bg"], highlightthickness=0, bd=0)
+        self.cv.grid(row=0, column=0, sticky="nsew")
+        self.sb = tk.Scrollbar(body, orient="vertical", command=self.cv.yview, width=9,
+                               bg="#17171f", troughcolor=T["bg"], activebackground="#2a2a34",
+                               borderwidth=0, relief="flat", highlightthickness=0,
+                               elementborderwidth=0)
+        self.sb.grid(row=0, column=1, sticky="ns")
+        self.cv.configure(yscrollcommand=self.sb.set)
+
+        self.search = tk.Entry(self.top, bg="#101016", fg=T["txt"], insertbackground=T["txt"],
+                               relief="flat", bd=0, highlightthickness=0, font=self.F["body"])
+        self.search.bind("<KeyRelease>", self._on_search)
+        self.search.bind("<Return>", self._on_search)
+        self.search.bind("<FocusIn>", lambda e: self._draw_top())
+        self.search.bind("<FocusOut>", lambda e: self._draw_top())
+        self._search_win = self.top.create_window(0, 28, window=self.search, width=340,
+                                                  height=30, anchor="w")
+
+        self.cv.bind("<Configure>", self._on_resize)
+        self.bind_all("<MouseWheel>", self._on_wheel)
+        self.bind_all("<Control-k>", lambda e: self.search.focus_set())
+
+    # ── rail ────────────────────────────────────────────────────────────
+    def _draw_rail(self):
+        c = self.rail
+        c.delete("all")
+        height = max(640, self.winfo_height())
+        c.create_line(65, 0, 65, height, fill=T["line"])
+
+        # brand tile (violet gradient, like the web logo)
+        rrect(c, 14, 12, 52, 50, 11, "#6d28d9")
+        rrect(c, 14, 12, 52, 38, 11, "#8b5cf6")
+        c.create_text(33, 31, text="Z", font=self.F["brand"], fill="#ffffff")
+
+        y = 62
+        for vid, icon, tip in RAIL:
+            active = self.view == vid
+            tag = f"rail_{vid}"
+            if active:
+                rrect(c, 12, y, 54, y + 40, 11, mix(T["accent"], T["bg"], 0.84), tags=(tag,))
+                rrect(c, 0, y + 9, 3, y + 31, 2, T["accent"], tags=(tag,))
+            draw_icon(c, icon, 33, y + 20, 19, "#ffffff" if active else T["dim"], tags=(tag,))
+            c.tag_bind(tag, "<Button-1>", lambda e, v=vid: self.show(v))
+            c.tag_bind(tag, "<Enter>", lambda e, v=vid, t=tip, yy=y: self._rail_enter(v, t, yy))
+            c.tag_bind(tag, "<Leave>", lambda e: self._rail_leave())
+            y += 43
+
+        c.create_line(18, height - 46, 48, height - 46, fill=T["line"])
+        draw_icon(c, "power", 33, height - 26, 17, T["dim"], tags=("rail_power",))
+        c.tag_bind("rail_power", "<Button-1>", lambda e: self.on_close())
+        c.tag_bind("rail_power", "<Enter>", lambda e: self._rail_enter("__exit", "Exit Zyoon",
+                                                                      height - 46))
+
+    def _rail_enter(self, vid, tip, y):
+        c = self.rail
+        c.delete("tip")
+        txt = self.F["small"]
+        w = txt.measure(tip) + 18
+        rrect(c, 58, y + 9, 58 + w, y + 33, 8, "#1b1b23", T["line2"], 1, tags=("tip",))
+        c.create_text(67, y + 21, text=tip, font=txt, anchor="w", fill=T["txt"], tags=("tip",))
+        if vid == "__exit":
             return
-        header = tk.Frame(host, bg=T["bg"])
-        header.pack(fill="x", pady=(0, 8))
-        self.w.chip(header, f"SECTION {sec['num']:02d}", "accent").pack(side="left", padx=(0, 10))
-        self.w.label(header, sec["sub"], font=F_SMALL, fg=T["dim"]).pack(side="left")
+        c.tag_raise("tip")
 
-        features = [f for f in catalog_features() if f.get("section") == sid]
-        if not features:
-            self.w.label(host, "Is section mein abhi koi feature nahi.", fg=T["dim"]).pack(anchor="w")
-            return
+    def _rail_leave(self):
+        self.rail.delete("tip")
 
-        on = sum(1 for f in features if _state_of(f)[0] in ("ON", "APPLIED"))
-        bar = tk.Frame(host, bg=T["bg"])
-        bar.pack(fill="x", pady=(0, 10))
-        self.w.label(bar, f"{on} of {len(features)} active in this section",
-                     font=F_TINY, fg=T["faint"]).pack(side="left")
-        if sid in ("cpu", "gpu", "latency", "daemon"):
-            self.w.button(bar, "Apply all safe tweaks", self._apply_section_safe,
-                          "ghost").pack(side="right")
+    # ── top bar ─────────────────────────────────────────────────────────
+    def _draw_top(self):
+        c = self.top
+        c.delete("topdyn")  # never "all": the search entry is a window item
+        before = set(c.find_all())
+        w = max(640, self.top.winfo_width())
+        c.create_rectangle(0, 0, w, 56, fill=T["bg2"], outline="")
+        c.create_line(0, 55, w, 55, fill=T["line"])
 
-        for feature in features:
-            self._feature_card(host, feature)
+        m = self.snap or {}
+        paused = bool(self._ui().get("paused"))
+        mode = m.get("game_mode")
+        dot = T["warn"] if paused else (T["accent2"] if mode else T["ok"])
+        c.create_oval(18, 24, 26, 32, fill=dot, outline="")
+        c.create_oval(16, 22, 28, 34, outline=mix(dot, T["bg2"], 0.75), width=1)
+        label = "Paused" if paused else (f"Game mode · {(m.get('game') or {}).get('label', 'on')}"
+                                        if mode else "System healthy")
+        c.create_text(34, 28, text=label, anchor="w", font=self.F["small"], fill=T["txt2"])
 
-    def _apply_section_safe(self):
-        sid = self._current
-
-        def work():
-            applied, failed = 0, 0
-            for feature in catalog_features():
-                if feature.get("section") != sid or feature["kind"] != "tweak":
-                    continue
-                if feature.get("danger") or feature.get("risk") == "high":
-                    continue
-                res = engine.apply(feature["id"])
-                if res.get("ok"):
-                    applied += 1
-                else:
-                    failed += 1
-            return {"ok": failed == 0, "message": f"{applied} applied, {failed} failed"}
-
-        self.run_task(f"Apply {sid}", work)
-
-    def _feature_card(self, parent, feature: dict):
-        outer = tk.Frame(parent, bg=T["card"], highlightthickness=1, highlightbackground=T["border"])
-        outer.pack(fill="x", pady=5)
-        inner = tk.Frame(outer, bg=T["card"])
-        inner.pack(fill="x", padx=16, pady=13)
-
-        top = tk.Frame(inner, bg=T["card"])
-        top.pack(fill="x")
-        state, tone = _state_of(feature)
-        self.w.chip(top, state, tone).pack(side="right")
-        head = tk.Frame(top, bg=T["card"])
-        head.pack(side="left", fill="x", expand=True)
-        num = self.w.label(head, f"{feature['num']:02d}", font=(FONT, 8, "bold"), fg=T["faint"],
-                           bg=T["card"])
-        num.pack(side="left", padx=(0, 8))
-        self.w.label(head, feature["title"], font=(FONT, 10, "bold"), bg=T["card"]).pack(side="left")
-
-        desc = self.w.label(inner, feature.get("desc", ""), font=F_SMALL, fg=T["dim"], bg=T["card"],
-                            wrap=700)
-        desc.pack(anchor="w", pady=(6, 0))
-        self._wrap_targets.append((desc, 300))
-
-        meta = tk.Frame(inner, bg=T["card"])
-        meta.pack(fill="x", pady=(8, 0))
-        bits = [f"Impact {feature.get('impact', 'Medium')}",
-                f"Risk {feature.get('risk', 'low')}"]
-        if feature.get("restart"):
-            bits.append("Restart needed")
-        if feature.get("admin") and not config.is_admin():
-            bits.append("Needs admin")
-        self.w.label(meta, "  ·  ".join(bits), font=F_TINY, fg=T["faint"], bg=T["card"]).pack(side="left")
-        for tag in (feature.get("tags") or [])[:3]:
-            self.w.chip(meta, tag, "mute").pack(side="left", padx=(6, 0))
-
-        buttons = tk.Frame(inner, bg=T["card"])
-        buttons.pack(fill="x", pady=(10, 0))
-        self.w.button(buttons, "Details", lambda f=feature: self.show_details(f)).pack(side="right")
-        if feature["kind"] == "tool":
-            self.w.button(buttons, "Run now", lambda f=feature: self.apply_feature(f),
-                          "primary").pack(side="right", padx=(0, 6))
-        elif feature["kind"] == "setting":
-            on = bool(_ui().get(feature.get("setting")))
-            self.w.button(buttons, "Disable" if on else "Enable",
-                          (lambda f=feature: self.revert_feature(f)) if on
-                          else (lambda f=feature: self.apply_feature(f)),
-                          "ok" if on else "primary").pack(side="right", padx=(0, 6))
+        pill_x = 34 + self.F["small"].measure(label) + 14
+        if mode:
+            self._pill_at(c, pill_x, 28, "game mode", "violet")
+        elif config.is_admin():
+            self._pill_at(c, pill_x, 28, "live · admin", "ok")
         else:
-            self.w.button(buttons, "Revert", lambda f=feature: self.revert_feature(f)).pack(
-                side="right", padx=(0, 6))
-            self.w.button(buttons, "Apply", lambda f=feature: self.apply_feature(f),
-                          "primary").pack(side="right", padx=(0, 6))
-        if feature.get("action"):
-            self.w.button(buttons, feature["action"].get("label", "Run"),
-                          lambda f=feature: self.run_feature_action(f)).pack(side="right", padx=(0, 6))
+            self._pill_at(c, pill_x, 28, "not elevated", "warn")
 
-    # ── games ───────────────────────────────────────────────────────────
-    def _view_games(self, parent):
-        host = self._pad(parent)
-        snap = monitor.MONITOR.snapshot()
-        top_outer, top = self.w.card(host)
-        top_outer.pack(fill="x")
-        self.w.label(top, "Game mode", font=F_H2, bg=T["card"]).pack(anchor="w")
-        state = "ACTIVE" if snap.get("game_mode") else "IDLE"
-        self.w.chip(top, state, "ok" if snap.get("game_mode") else "mute").pack(anchor="w", pady=(6, 4))
-        active = snap.get("game") or {}
-        self.w.label(top, f"Detected: {active.get('name', 'nothing right now')}",
-                     font=F_SMALL, fg=T["dim"], bg=T["card"]).pack(anchor="w")
-        row = tk.Frame(top, bg=T["card"])
-        row.pack(anchor="w", pady=(10, 0))
-        self.w.button(row, "Scan for games", lambda: self.run_task(
-            "Scan games", lambda: {"ok": True, "message": f"{len(games.discover(force=True))} found"})).pack(side="left")
-        self.w.button(row, "Toggle game mode", self.action_game_mode, "primary").pack(side="left", padx=6)
+        # search box
+        sw = min(430, max(220, int(w * 0.34)))
+        sx = (w - sw) / 2
+        rrect(c, sx, 12, sx + sw, 44, 10, "#101016", T["line"], 1)
+        draw_icon(c, "search", sx + 17, 28, 14, T["dim"])
+        c.create_text(sx + sw - 12, 28, text="Ctrl K", anchor="e", font=self.F["tiny"],
+                      fill=T["dim"])
+        if not self.search.get() and self.focus_get() is not self.search:
+            c.create_text(sx + 32, 28, text="Search tweaks, tools and fixes…", anchor="w",
+                          font=self.F["small"], fill=T["dim"])
+        try:
+            self.top.coords(self._search_win, sx + 30, 28)
+            self.top.itemconfigure(self._search_win, width=max(80, sw - 76))
+        except Exception:  # noqa: BLE001
+            pass
 
-        listing_outer, listing = self.w.card(host)
-        listing_outer.pack(fill="both", expand=True, pady=(12, 0))
-        self.w.label(listing, "Detected titles", font=F_H2, bg=T["card"]).pack(anchor="w")
-        self.w.label(listing, "Launchers are scanned from Steam, Epic, Riot, Battle.net, EA and Xbox.",
-                     font=F_TINY, fg=T["faint"], bg=T["card"]).pack(anchor="w", pady=(2, 8))
-        found = _safe(games.discover, [])
-        if not found:
-            self.w.label(listing, "Koi game detect nahi hui — scan dobara chalayein.",
-                         font=F_SMALL, fg=T["dim"], bg=T["card"]).pack(anchor="w", pady=8)
-        for game in found[:40]:
-            line = tk.Frame(listing, bg=T["card"])
-            line.pack(fill="x", pady=2)
-            self.w.label(line, game.get("name", "?"), font=F_SMALL, bg=T["card"]).pack(side="left")
-            self.w.chip(line, game.get("source", "app"), "mute").pack(side="left", padx=8)
-            self.w.label(line, os.path.basename(game.get("path", "")), font=F_TINY, fg=T["faint"],
-                         bg=T["card"]).pack(side="right")
+        # live chips + actions
+        x = w - 16
+        x -= self._icon_btn(c, x, 28, "sliders", lambda: self.show("settings"))
+        x -= self._icon_btn(c, x, 28, "bolt", self.action_boost)
+        x -= 8
+        self._chips = {}
+        for key, text in (("temp", f"{(m.get('temp') or 0):.0f}°C"),
+                          ("ram", f"ram {(m.get('ram') or {}).get('pct', 0):.0f}%"),
+                          ("cpu", f"cpu {(m.get('cpu') or 0):.0f}%")):
+            font = self.F["tiny"]
+            tw = font.measure(text) + 16
+            x -= tw
+            rrect(c, x, 17, x + tw, 39, 11, T["card2"], T["line"], 1)
+            self._chips[key] = c.create_text(x + tw / 2, 28, text=text, font=font, fill=T["mut"])
 
-    # ── install ─────────────────────────────────────────────────────────
-    def _view_install(self, parent):
-        host = self._pad(parent)
+        for item in set(c.find_all()) - before:
+            c.addtag_withtag("topdyn", item)
+
+    def _pill_at(self, c, x, cy, text, kind):
+        font = self.F["pill"]
+        w = font.measure(text) + 18
+        colors = {"violet": (mix(T["accent"], T["bg2"], .84), mix(T["accent"], T["bg2"], .55), T["violet_tx"]),
+                  "ok": (mix(T["ok"], T["bg2"], .86), mix(T["ok"], T["bg2"], .68), T["ok_tx"]),
+                  "warn": (mix(T["warn"], T["bg2"], .86), mix(T["warn"], T["bg2"], .68), T["warn_tx"])}
+        bg, line, fg = colors.get(kind, (T["card2"], T["line2"], T["txt2"]))
+        rrect(c, x, cy - 11, x + w, cy + 11, 11, bg, line, 1)
+        c.create_text(x + w / 2, cy, text=text, font=font, fill=fg)
+        return w
+
+    def _icon_btn(self, c, right, cy, icon, cmd):
+        tag = f"ib_{icon}_{right:.0f}"
+        rrect(c, right - 32, cy - 16, right, cy + 16, 9, T["bg2"], "", 0, tags=(tag,))
+        draw_icon(c, icon, right - 16, cy, 16, T["mut"], tags=(tag,))
+        c.tag_bind(tag, "<Button-1>", lambda e: cmd())
+        c.tag_bind(tag, "<Enter>", lambda e: c.itemconfigure(tag, fill=T["raise"]))
+        c.tag_bind(tag, "<Leave>", lambda e: c.itemconfigure(tag, fill=T["bg2"]))
+        return 40
+
+    # ── scrolling / resizing ────────────────────────────────────────────
+    def _on_wheel(self, event):
+        try:
+            widget = self.winfo_containing(event.x_root, event.y_root)
+        except Exception:  # noqa: BLE001
+            widget = None
+        if widget is None:
+            return
+        if str(widget).startswith(str(self.cv)):
+            self.cv.yview_scroll(int(-event.delta / 120) * 3, "units")
+
+    def _on_resize(self, event):
+        if abs(event.width - self._last_width) < 4:
+            return
+        self._last_width = event.width
+        if hasattr(self, "_resize_job") and self._resize_job:
+            try:
+                self.after_cancel(self._resize_job)
+            except Exception:  # noqa: BLE001
+                pass
+        self._resize_job = self.after(120, lambda: self.render())
+
+    def _on_search(self, event=None):
+        text = (self.search.get() or "").strip()
+        self.query = text
+        if not text:
+            if self.view == "search":
+                self.show("overview")
+            else:
+                self._draw_top()
+            return
+        self.view = "search"
+        self.render(keep_scroll=False)
+        self._draw_top()
+
+    # ── navigation & rendering ──────────────────────────────────────────
+    def show(self, vid: str):
+        if vid == self.view:
+            return
+        self.view = vid
+        if vid != "search":
+            self.query = ""
+            self.search.delete(0, "end")
+        self.render(keep_scroll=False)
+        self.cv.yview_moveto(0)
+
+    def render(self, keep_scroll: bool = True):
+        if not self.alive or self._rendering:
+            return
+        self._rendering = True
+        try:
+            try:
+                pos = self.cv.yview()[0] if keep_scroll else 0.0
+            except Exception:  # noqa: BLE001
+                pos = 0.0
+            self.snap = self._snapshot()
+            self.insights = self._insights()
+            width = max(760, self.cv.winfo_width() or (self.winfo_width() - 90))
+            self.cv.delete("all")
+            p = P(self, self.cv, width)
+            inner = min(1180, width - 48)
+            p.x = (width - inner) / 2
+            p.y = 22
+            p.w = inner
+            self._live_metrics = {}
+            self._render_view(p)
+            self.cv.configure(scrollregion=(0, 0, width, p.y + 70))
+            try:
+                self.cv.yview_moveto(pos)
+            except Exception:  # noqa: BLE001
+                pass
+        except Exception:
+            if self.strict:
+                raise
+            import traceback
+
+            self.cv.delete("all")
+            tb = traceback.format_exc()
+            self.cv.create_text(40, 40, text="This screen hit a problem", anchor="nw",
+                                font=self.F["h1"], fill=T["bad"])
+            self.cv.create_text(40, 80, text=tb[-1400:], anchor="nw", font=self.F["mono"],
+                                fill=T["mut"], width=max(400, self.cv.winfo_width() - 80))
+            self.cv.configure(scrollregion=(0, 0, self.cv.winfo_width(), 400))
+        finally:
+            self._rendering = False
+        self._draw_rail()
+        self._draw_top()
+
+    def _render_view(self, p: P):
+        vid = self.view
+        if vid == "search":
+            return self._v_search(p)
+        if vid == "overview":
+            return self._v_dashboard(p)
+        if vid == "games":
+            return self._v_games(p)
+        if vid == "install":
+            return self._v_install(p)
+        if vid == "settings":
+            return self._v_settings(p)
+        if vid == "logs":
+            return self._v_logs(p)
+        sec = next((s for s in config_sections() if s["id"] == vid), None)
+        if sec:
+            return self._v_section(p, sec)
+        return self._v_dashboard(p)
+
+    # ── shared pieces ───────────────────────────────────────────────────
+    def _section_label(self, p: P, text: str):
+        p.text(p.x, p.y, text.upper(), "label", T["dim"])
+        p.y += 26
+
+    def _view_head(self, p: P, title: str, sub: str, buttons=()):
+        x, y, w = p.x, p.y, p.w
+        p.text(x, y, title, "h1", T["txt"])
+        p.text(x, y + 26, sub, "small", T["mut"], width=max(220, w - 300))
+        bx = x + w
+        for label, kind, cmd, icon in reversed(list(buttons)):
+            font = p.F["btn"]
+            bw = font.measure(label) + 26 + (18 if icon else 0)
+            bx -= bw
+            p.button(bx, y + 2, label, cmd, kind, w=bw, h=32, icon=icon)
+            bx -= 8
+        p.y = y + 58
+
+    def _eyebrow(self, p: P, x, y, text, icon):
+        font = p.F["pill"]
+        w = font.measure(text.upper()) + 34
+        rrect(p.c, x, y, x + w, y + 24, 12, mix(T["accent"], T["card"], 0.87),
+              mix(T["accent"], T["card"], 0.62), 1)
+        draw_icon(p.c, icon, x + 14, y + 12, 12, T["violet_tx"])
+        p.c.create_text(x + 24, y + 12, text=text.upper(), anchor="w", font=font,
+                        fill=T["violet_tx"])
+
+    # ── hero ────────────────────────────────────────────────────────────
+    def _hero(self, p: P, x, y, w, h):
+        p.card(x, y, w, h, 20, T["card"], T["line"])
+        if w > 800:  # the orb needs room; below that the copy takes the card
+            ocx, ocy = x + w - 150, y + h / 2
+            for i in range(30, 0, -1):
+                r = i * 9.0
+                col = mix(T["card"], T["accent"], 0.005 + 0.10 * (1 - i / 30) ** 2)
+                p.c.create_oval(ocx - r, ocy - r, ocx + r, ocy + r, outline="", fill=col)
+            for r, col in ((122, mix("#ffffff", T["card"], .93)),
+                           (98, mix(T["accent"], T["card"], .78)),
+                           (74, mix(T["accent2"], T["card"], .88))):
+                p.c.create_oval(ocx - r, ocy - r, ocx + r, ocy + r, outline=col, width=1)
+            for i in range(26, 0, -1):  # glowing core
+                r = i * 2.2
+                col = mix("#c4b5fd", "#3b1470", i / 26)
+                p.c.create_oval(ocx - r, ocy - r, ocx + r, ocy + r, outline="", fill=col)
+            p.c.create_oval(ocx - 62, ocy - 62, ocx + 62, ocy + 62,
+                            outline=mix(T["violet_tx"], T["card"], .55), dash=(2, 5))
+            draw_icon(p.c, "bolt", ocx, ocy, 40, "#ffffff", width=3)
+            for dx, dy, icon in ((0, -116, "cpu"), (116, 0, "gpu"), (0, 116, "temp"), (-116, 0, "disk")):
+                rrect(p.c, ocx + dx - 13, ocy + dy - 13, ocx + dx + 13, ocy + dy + 13, 8,
+                      T["hi"], T["line2"], 1)
+                draw_icon(p.c, icon, ocx + dx, ocy + dy, 12, T["mut"])
+
+        px = x + 28
+        self._eyebrow(p, px, y + 24, "One-click engine", "sparkles")
+        p.text(px, y + 58, "Let Zyoon take care of everything.", "hero", T["txt"],
+               width=min(440, w * 0.62))
+        p.text(px, y + 108,
+               "RAM, thermals, background apps, GPU scheduling and network — all watched 24/7 "
+               "from the tray. Games get the machine automatically; everything else steps aside.",
+               "small", T["mut"], width=min(430, w * 0.55))
+
+        by = y + h - 96
+        bx = px
+        bx += p.button(bx, by, "Boost now", self.action_boost, "primary", h=40,
+                       font="btn_lg", icon="bolt") + 10
+        bx += p.button(bx, by, "Analyze my PC", self.action_analyze, "default", h=40,
+                       font="btn_lg", icon="gauge") + 10
+        p.button(bx, by, "Automation", lambda: self.show("daemon"), "ghost", h=40,
+                 font="btn_lg", icon="rocket")
+
+        ty = y + h - 34
+        tx = px
+        for icon, label in (("shield", "Restore point first"),
+                            ("history", "Every tweak revertible"),
+                            ("eye", "Full action log")):
+            draw_icon(p.c, icon, tx + 6, ty + 7, 13, T["mut"])
+            p.c.create_text(tx + 18, ty + 7, text=label, anchor="w", font=p.F["tiny"],
+                            fill=T["dim"])
+            tx += 18 + p.F["tiny"].measure(label) + 18
+
+    # ── metric cards ────────────────────────────────────────────────────
+    def _metric_card(self, p: P, x, y, w, h, key, label, color, unit, foot, value, pct):
+        p.card(x, y, w, h, 16, T["card"], T["line"])
+        p.text(x + 16, y + 14, label.upper(), "label", T["dim"])
+        val_txt = f"{value:.0f}" if isinstance(value, (int, float)) else "—"
+        val_id = p.text(x + 16, y + 28, val_txt, "metric", T["txt"])
+        unit_id = p.text(x + 16 + p.F["metric"].measure(val_txt) + 3, y + 41, unit, "small", T["mut"])
+        spark_values = ((self.snap or {}).get("history") or {}).get(key) or []
+        spark_id = p.spark(x + 16, y + h - 44, w - 32, 28, spark_values, color)
+        p.text(x + 16, y + h - 14, foot, "tiny", T["dim"], width=w - 32)
+        self._live_metrics[key] = {
+            "p": p, "value": val_id, "unit": unit_id, "x": x + 16, "y": y + 41,
+            "spark": spark_id, "sx": x + 16, "sy": y + h - 44, "sw": w - 32, "sh": 28,
+            "color": color, "gauge": None, "unit_label": unit,
+        }
+        g = p.gauge(x + w - 40, y + 44, 21, pct, color, f"{pct * 100:.0f}%")
+        self._live_metrics[key]["gauge"] = g
+
+    def _update_metrics(self):
+        if not self._live_metrics:
+            return
+        m = self.snap or {}
+        ram = m.get("ram") or {}
+        gpu = m.get("gpu") or {}
+        values = {"cpu": float(m.get("cpu") or 0), "ram": float(ram.get("pct") or 0),
+                  "gpu": float(gpu.get("util") or 0), "temp": float(m.get("temp") or 0)}
+        for key, ref in list(self._live_metrics.items()):
+            v = values.get(key, 0.0)
+            try:
+                txt = f"{v:.0f}"
+                self.cv.itemconfigure(ref["value"], text=txt)
+                self.cv.coords(ref["unit"], ref["x"] + self.F["metric"].measure(txt) + 3, ref["y"])
+                hist = (m.get("history") or {}).get(key) or []
+                if ref.get("spark"):
+                    self.cv.delete(ref["spark"])
+                ref["spark"] = self._spark(ref["p"], ref["sx"], ref["sy"], ref["sw"], ref["sh"],
+                                           hist, ref["color"])
+                if ref.get("gauge"):
+                    arc, label = ref["gauge"]
+                    if arc:
+                        self.cv.itemconfigure(arc, extent=-359.9 * max(0.0, min(1.0, v / 100.0)))
+                    self.cv.itemconfigure(label, text=f"{v:.0f}%")
+            except Exception:  # noqa: BLE001
+                self._live_metrics.pop(key, None)
+
+    @staticmethod
+    def _spark(p: P, x, y, w, h, values, color):
+        return p.spark(x, y, w, h, values, color)
+
+    # ── dashboard cards ─────────────────────────────────────────────────
+    def _live_status(self, p: P, x, y, w) -> float:
+        s = self._ui()
+        m = self.snap or {}
+        game = m.get("game") or {}
+        rows = [
+            ("Game mode", (game.get("label") or game.get("exe") or "On") if m.get("game_mode") else "Standby",
+             bool(m.get("game_mode"))),
+            ("RAM guard", f"Armed · trims above {s.get('ram_threshold', 90)}%" if s.get("ram_guard") else "Off",
+             bool(s.get("ram_guard"))),
+            ("Game detector", "Scanning every 2 s" if s.get("game_detector") else "Off",
+             bool(s.get("game_detector"))),
+            ("EcoQoS throttler", f"{m.get('throttled', 0)} idle app(s) throttled" if s.get("ecoqos") else "Off",
+             bool(s.get("ecoqos"))),
+            ("Thermal guard", f"Balances at {s.get('thermal_limit', 82)}°C" if s.get("thermal_balancer") else "Off",
+             bool(s.get("thermal_balancer"))),
+            ("Timer resolution", f"{m.get('timer_ms', 15.6)} ms locked" if m.get("timer_locked")
+             else f"{m.get('timer_ms', 15.6)} ms default", bool(m.get("timer_locked"))),
+            ("Auto-start", "Silent scheduled task" if s.get("autostart") else "Not registered",
+             bool(s.get("autostart"))),
+            ("Tray daemon", f"Running · {m.get('uptime', 0)}s uptime" if s.get("tray_daemon") else "Off",
+             bool(s.get("tray_daemon"))),
+        ]
+        h = 50 + len(rows) * 29 + 8
+        p.card(x, y, w, h, 16, T["card"], T["line"])
+        p.icon("gauge", x + 22, y + 22, 15, T["mut"])
+        p.text(x + 36, y + 14, "Live status", "title", T["txt"])
+        ry = y + 46
+        for label, value, ok in rows:
+            p.text(x + 16, ry, label, "small", T["txt2"])
+            p.text(x + w - 16, ry, value, "tiny", T["ok_tx"] if ok else T["dim"], anchor="ne")
+            ry += 29
+        return h
+
+    def _insight_action(self, action):
+        table = {
+            "autostart": ("Register", lambda: self.toggle_setting("autostart")),
+            "timer": ("Lock timer", lambda: self.toggle_setting("timer_lock")),
+            "apply_core": ("Apply core four", self.action_quick_apply),
+            "enable_ram_guard": ("Arm guard", lambda: self.toggle_setting("ram_guard")),
+            "cleaner": ("Open cleaner", lambda: self.show("cleaner")),
+            "restore_point": ("Create", self.action_restore_point),
+        }
+        return table.get(action, (None, None))
+
+    def _notices(self, p: P, x, y, w) -> float:
+        items = (self.insights or [])[:3]
+        inner = w - 32
+        blocks = []
+        for it in items:
+            th = p.text_h(it.get("text", ""), "tiny", inner)
+            label, _ = self._insight_action(it.get("action"))
+            blocks.append(22 + th + (33 if label else 0) + 12)
+        h = 50 + (sum(blocks) if blocks else 34) + 8
+        p.card(x, y, w, h, 16, T["card"], T["line"])
+        p.icon("sparkles", x + 22, y + 22, 15, T["mut"])
+        p.text(x + 36, y + 14, "What Zyoon noticed", "title", T["txt"])
+        ry = y + 46
+        if not blocks:
+            p.text(x + 16, ry, "Nothing needs your attention.", "small", T["dim"])
+            return h
+        for it, block in zip(items, blocks):
+            level = it.get("level")
+            col = T["warn"] if level == "warn" else (T["bad"] if level == "error" else T["accent2"])
+            p.c.create_oval(x + 17, ry + 4, x + 24, ry + 11, fill=col, outline="")
+            p.text(x + 32, ry, it.get("title", ""), "small", T["txt"], width=inner - 16)
+            p.text(x + 16, ry + 21, it.get("text", ""), "tiny", T["mut"], width=inner)
+            label, cmd = self._insight_action(it.get("action"))
+            if label and cmd:
+                bw = p.F["btn_sm"].measure(label) + 22
+                p.button(x + 16, ry + 24 + p.text_h(it.get("text", ""), "tiny", inner), label, cmd,
+                         "default", w=bw, h=27, font="btn_sm")
+            ry += block
+        return h
+
+    def _machine(self, p: P, x, y, w) -> float:
+        sysinfo_ = self.sysinfo or {}
+        applied = len(self._applied())
+        stats = store.STORE.data.get("stats") or {}
+        freed = stats.get("ram_freed_mb") or 0
+        rows = [
+            ("Host", f"{sysinfo_.get('host', '—')} · {sysinfo_.get('user', '—')}"),
+            ("OS", f"{sysinfo_.get('os', '—')}"),
+            ("CPU", f"{sysinfo_.get('cpu', '—')}"),
+            ("GPU", f"{sysinfo_.get('gpu', '—')}"),
+            ("Memory", f"{sysinfo_.get('ram_gb', '—')} GB"),
+            ("Disk C:", f"{self.disk.get('free_gb', '—')} GB free" if self.disk else "—"),
+            ("Tweaks applied", f"{applied} of {len(catalog.FEATURES)}"),
+            ("RAM reclaimed", f"{freed / 1024:.2f} GB" if freed > 1024 else f"{freed:.0f} MB"),
+            ("Mode", "Live · elevated" if config.is_admin() else "Live · not elevated"),
+        ]
+        h = 50 + len(rows) * 26 + 12 + 30 + 14
+        p.card(x, y, w, h, 16, T["card"], T["line"])
+        p.icon("cpu", x + 22, y + 22, 15, T["mut"])
+        p.text(x + 36, y + 14, "This machine", "title", T["txt"])
+        ry = y + 46
+        for label, value in rows:
+            p.text(x + 16, ry, label, "tiny", T["dim"])
+            p.text(x + 16, ry + 11, value[:46], "small", T["txt2"], width=w - 32)
+            ry += 26
+        p.hr(x + 16, ry + 2, w - 32)
+        bw = (w - 32 - 8) / 2
+        p.button(x + 16, ry + 14, "Compatibility", lambda: self._run_tool_by("safe_checks", "compat"),
+                 "default", w=bw, h=27, font="btn_sm")
+        p.button(x + 16 + bw + 8, ry + 14, "Restore point",
+                 lambda: self._run_tool_by("safe_restore", "restore"), "default", w=bw, h=27,
+                 font="btn_sm")
+        return h
+
+    def _recent(self, p: P):
+        entries = list(reversed(logbus.tail(6)))
+        h = 46 + len(entries) * 24 + 40
+        p.card(p.x, p.y, p.w, h, 16, T["card"], T["line"])
+        p.text(p.x + 16, p.y + 14, "Recent activity", "title", T["txt"])
+        ry = p.y + 42
+        for e in entries:
+            colours = {"ok": T["ok_tx"], "warn": T["warn_tx"], "error": T["bad_tx"]}
+            p.text(p.x + 16, ry, str(e.get("time", "")), "mono", T["dim"])
+            p.text(p.x + 76, ry, str(e.get("msg", ""))[:110], "tiny",
+                   colours.get(str(e.get("level")), T["txt2"]))
+            ry += 24
+        if not entries:
+            p.text(p.x + 16, ry, "Nothing has happened yet.", "small", T["dim"])
+        p.button(p.x + 16, p.y + h - 34, "Open full log", lambda: self.show("logs"), "ghost",
+                 h=27, font="btn_sm", icon="arrow")
+        p.y += h + 16
+
+    # ── feature cards ───────────────────────────────────────────────────
+    def _feature_card(self, p: P, x, y, w, f: dict) -> float:
+        kind = f.get("kind")
+        on = self._is_on(f)
+        inner = w - 62
+        title_h = p.text_h(f.get("title", ""), "feat", inner)
+        desc_h = p.text_h(f.get("desc", ""), "tiny", inner)
+        badges = []
+        if f.get("impact") == "High":
+            badges.append(("high impact", "violet"))
+        if f.get("restart"):
+            badges.append(("reboot", "warn"))
+        if f.get("danger"):
+            badges.append(("caution", "bad"))
+        if f.get("depth"):
+            badges.append((f"{str(f['depth']).lower()} fix", ""))
+        h = 14 + title_h + 6 + desc_h + 10 + (24 if badges else 0) + 10 + 27 + 14
+
+        p.card(x, y, w, h, 16,
+               mix(T["accent"], T["card"], 0.94) if on else T["card"], T["line"])
+        # number chip
+        num = str(f.get("num", "")).zfill(2)
+        rrect(p.c, x + 16, y + 15, x + 16 + 22, y + 31, 6, "", T["line"], 1)
+        p.c.create_text(x + 27, y + 23, text=num, font=p.F["mono"], fill=T["dim"])
+        tx = x + 46
+        p.text(tx, y + 14, f.get("title", ""), "feat", T["txt"], width=inner)
+
+        if kind == "setting" and f.get("setting"):
+            p.switch(x + w - 54, y + 16, on, lambda k=f["setting"]: self.toggle_setting(k))
+
+        dy = y + 20 + title_h
+        p.text(tx, dy, f.get("desc", ""), "tiny", T["mut"], width=inner)
+        by = dy + desc_h + 10
+        bx = tx
+        for label, kindb in badges:
+            bx += p.pill(bx, by, label, kindb) + 6
+
+        # footer
+        fy = y + h - 27 - 12
+        status = ("on" if on else "off") if kind == "setting" else ("active" if on else "not applied")
+        if kind == "tool":
+            last = store.STORE.data.get("last_run", {}).get(f["id"])
+            status = "ran" if last else "ready"
+        p.pill(x + 16, fy + 2, status, "ok" if on or status == "ran" else "", font="pill")
+
+        buttons = []
+        if kind == "tool":
+            buttons.append((f.get("default_action") or "Run", "primary",
+                            lambda fid=f["id"]: self.run_feature_tool(fid), "bolt"))
+        elif kind == "tweak":
+            if on:
+                buttons.append(("Revert", "default", lambda ff=f: self.revert_feature(ff), "refresh"))
+            else:
+                buttons.append(("Apply", "primary", lambda ff=f: self.apply_feature(ff), "bolt"))
+        if f.get("action"):
+            act = f["action"]
+            buttons.append((act.get("label", "Run"), "ghost",
+                            lambda a=act: self._run_tool_by(a.get("id", "")), None))
+        buttons.append(("Details", "ghost", lambda ff=f: self.show_details(ff), None))
+
+        bx = x + w - 16
+        for label, kindb, cmd, icon in reversed(buttons):
+            font = p.F["btn_sm"]
+            bw = font.measure(label) + 22 + (16 if icon else 0)
+            bx -= bw
+            p.button(bx, fy, label, cmd, kindb, w=bw, h=27, font="btn_sm", icon=icon)
+            bx -= 6
+        return h
+
+    def _feature_grid(self, p: P, feats, cols: int = 2):
+        gap = 12
+        cw = (p.w - gap * (cols - 1)) / cols
+        row: list = []
+        for f in feats:
+            row.append(f)
+            if len(row) == cols:
+                hs = [self._feature_card(p, p.x + i * (cw + gap), p.y, cw, ff)
+                      for i, ff in enumerate(row)]
+                p.y += max(hs) + gap
+                row = []
+        if row:
+            hs = [self._feature_card(p, p.x + i * (cw + gap), p.y, cw, ff)
+                  for i, ff in enumerate(row)]
+            p.y += max(hs) + gap
+
+    # ── views ───────────────────────────────────────────────────────────
+    def _v_dashboard(self, p: P):
+        s = self._ui()
+        m = self.snap or {}
+        ram = m.get("ram") or {}
+        gpu = m.get("gpu") or {}
+        x, w = p.x, p.w
+
+        self._hero(p, x, p.y, w, 272)
+        p.y += 272 + 14
+
+        gap = 12
+        cw = (w - 3 * gap) / 4
+        used = (ram.get("used_mb") or 0) / 1024
+        total = (ram.get("total_mb") or 0) / 1024
+        metrics = [
+            ("cpu", "Processor", T["accent"], "%", f"{self.sysinfo.get('cores', '—')} threads",
+             float(m.get("cpu") or 0)),
+            ("ram", "Memory", T["accent2"], "%", f"{used:.1f} of {total:.0f} GB",
+             float(ram.get("pct") or 0)),
+            ("gpu", "Graphics", T["accent3"], "%", str(gpu.get("name") or "GPU")[:24],
+             float(gpu.get("util") or 0)),
+            ("temp", "Thermals", T["warn"], "°C",
+             f"limit {s.get('thermal_limit', 82)}°C" if s.get("thermal_balancer") else "monitor off",
+             float(m.get("temp") or 0)),
+        ]
+        for i, (key, label, colour, unit, foot, value) in enumerate(metrics):
+            self._metric_card(p, x + i * (cw + gap), p.y, cw, 138, key, label, colour, unit, foot,
+                              value, value / 100.0)
+        p.y += 138 + 14
+
+        col_w = (w - 24) / 3
+        top_y = p.y
+        h1 = self._live_status(p, x, top_y, col_w)
+        h2 = self._notices(p, x + col_w + 12, top_y, col_w)
+        h3 = self._machine(p, x + (col_w + 12) * 2, top_y, col_w)
+        p.y = top_y + max(h1, h2, h3) + 18
+
+        self._section_label(p, "Biggest wins for this PC")
+        quick = [f for f in catalog.FEATURES if f.get("quick")][:6]
+        self._feature_grid(p, quick)
+        p.y += 4
+        self._section_label(p, "Recent activity")
+        self._recent(p)
+
+    def _v_section(self, p: P, sec: dict):
+        feats = [f for f in catalog.FEATURES if f.get("section") == sec["id"]]
+        active = sum(1 for f in feats if self._is_on(f))
+        buttons = []
+        if any(f.get("kind") in ("tweak", "setting") for f in feats):
+            buttons.append(("Apply recommended", "primary",
+                            lambda sid=sec["id"]: self.action_apply_section(sid), "bolt"))
+        self._view_head(p, sec.get("title", ""),
+                        f"{sec.get('sub', '')} · {active} of {len(feats)} active", buttons)
+        p.y += 6
+        self._feature_grid(p, feats)
+        p.y += 8
+
+    def _v_games(self, p: P):
+        m = self.snap or {}
+        game = m.get("game") or {}
+        self._view_head(p, "Games", "Detect titles, switch profiles, keep the frame rate honest.",
+                        [("Scan now", "default", lambda: self._run_tool_by("detect", "game"), "search")])
+        col = (p.w - 12) / 2
+        y0 = p.y
+        h = 196
+        p.card(p.x, y0, col, h, 16, T["card"], T["line"])
+        p.icon("play", p.x + 22, y0 + 22, 15, T["mut"])
+        p.text(p.x + 36, y0 + 14, "Game mode", "title", T["txt"])
+        p.text(p.x + 16, y0 + 44, "Active" if m.get("game_mode") else "Standby", "hero",
+               T["accent2"] if m.get("game_mode") else T["txt2"])
+        p.text(p.x + 16, y0 + 80, game.get("label") or game.get("exe") or "No game detected",
+               "small", T["mut"], width=col - 32)
+        p.text(p.x + 16, y0 + 100,
+               f"{m.get('paused_services', 0)} services paused · {m.get('freed_mb', 0)} MB freed",
+               "tiny", T["dim"])
+        bw = (col - 40) / 2
+        p.button(p.x + 16, y0 + 130, "Leave game mode" if m.get("game_mode") else "Enter game mode",
+                 self.action_game_mode, "primary" if not m.get("game_mode") else "default",
+                 w=bw, h=32)
+        p.button(p.x + 24 + bw, y0 + 130, "Boost now", self.action_boost, "default", w=bw, h=32)
+
+        titles = self.games_list
+        h2 = 50 + max(1, len(titles)) * 30 + 16
+        p.card(p.x + col + 12, y0, col, max(h, h2), 16, T["card"], T["line"])
+        p.icon("layers", p.x + col + 34, y0 + 22, 15, T["mut"])
+        p.text(p.x + col + 48, y0 + 14, "Detected titles", "title", T["txt"])
+        ry = y0 + 46
+        for item in titles[:8]:
+            name = item.get("name") if isinstance(item, dict) else str(item)
+            p.c.create_oval(p.x + col + 30, ry + 4, p.x + col + 36, ry + 10, fill=T["ok"], outline="")
+            p.text(p.x + col + 44, ry, str(name)[:34], "small", T["txt2"])
+            ry += 30
+        if not titles:
+            p.text(p.x + col + 28, ry, "No launcher titles found — scan again.", "tiny", T["dim"])
+        p.y = y0 + max(h, h2) + 18
+
+        self._section_label(p, "Game mode tweaks")
+        game_feats = [f for f in catalog.FEATURES
+                      if "game" in (f.get("tags") or []) or "game" in f["id"]][:6]
+        self._feature_grid(p, game_feats or [f for f in catalog.FEATURES if f.get("quick")][:4])
+
+    def _v_install(self, p: P):
         info = installer.summary()
-        outer, inner = self.w.card(host)
-        outer.pack(fill="x")
-        self.w.label(inner, "Installation", font=F_H2, bg=T["card"]).pack(anchor="w")
-        tone = "ok" if info["installed"] else "warn"
-        self.w.chip(inner, "INSTALLED" if info["installed"] else "NOT INSTALLED", tone).pack(
-            anchor="w", pady=(6, 8))
-        self.w.label(inner, f"Program folder: {info['root']}", font=F_SMALL, fg=T["dim"],
-                     bg=T["card"]).pack(anchor="w")
-        self.w.label(inner, f"This copy: {'installed folder' if info['running_installed'] else 'portable / downloaded file'}",
-                     font=F_TINY, fg=T["faint"], bg=T["card"]).pack(anchor="w", pady=(2, 0))
-        for link in info["shortcuts"]:
-            mark = "ok" if link["exists"] else "missing"
-            self.w.label(inner, f"{mark}: {link['path']}", font=F_TINY,
-                         fg=T["ok"] if link["exists"] else T["faint"], bg=T["card"]).pack(anchor="w")
+        self._view_head(p, "Install", "Put Zyoon on this PC, repair the shortcuts, or take it away again.")
+        col = (p.w - 12) / 2
+        y0 = p.y
+        h = 214
+        p.card(p.x, y0, col, h, 16, T["card"], T["line"])
+        p.icon("install", p.x + 22, y0 + 22, 15, T["mut"])
+        p.text(p.x + 36, y0 + 14, "Installation", "title", T["txt"])
+        p.pill(p.x + col - 96, y0 + 14, "installed" if info.get("installed") else "portable",
+               "ok" if info.get("installed") else "")
+        p.text(p.x + 16, y0 + 48, info.get("root", ""), "tiny", T["mut"], width=col - 32)
+        running = info.get("running_from_install")
+        p.text(p.x + 16, y0 + 70,
+               "Running from the install folder." if running else "Running as a portable copy.",
+               "small", T["txt2"])
+        bw = (col - 40) / 2
+        p.button(p.x + 16, y0 + 100, "Install on this PC", self.do_install, "primary", w=col - 32, h=34)
+        p.button(p.x + 16, y0 + 142, "Repair shortcuts", self.do_repair, "default", w=bw, h=32)
+        p.button(p.x + 24 + bw, y0 + 142, "Uninstall", self.do_uninstall, "danger", w=bw, h=32)
 
-        if not info["frozen"]:
-            self.w.label(inner, "Install ka button sirf built Zyoon.exe mein kaam karta hai "
-                                "(release se download karein).", font=F_TINY, fg=T["warn"],
-                         bg=T["card"]).pack(anchor="w", pady=(10, 0))
+        p.card(p.x + col + 12, y0, col, h, 16, T["card"], T["line"])
+        p.icon("power", p.x + col + 34, y0 + 22, 15, T["mut"])
+        p.text(p.x + col + 48, y0 + 14, "Start with Windows", "title", T["txt"])
+        on = bool(self._ui().get("autostart"))
+        p.switch(p.x + col * 2 - 42, y0 + 14, on, lambda: self.toggle_setting("autostart"))
+        p.text(p.x + col + 28, y0 + 48,
+               "A silent Task Scheduler entry with highest privileges — the guards start from boot "
+               "with no UAC prompt.", "tiny", T["mut"], width=col - 56)
+        p.text(p.x + col + 28, y0 + 96, "Data folder", "tiny", T["dim"])
+        p.text(p.x + col + 28, y0 + 108, config.DATA_DIR, "small", T["txt2"], width=col - 56)
+        p.button(p.x + col + 28, y0 + 140, "Open folder", lambda: self.open_folder(config.DATA_DIR),
+                 "default", w=120, h=30, font="btn_sm", icon="arrow")
+        p.button(p.x + col + 156, y0 + 140, "Open log", lambda: self.show("logs"), "ghost",
+                 w=110, h=30, font="btn_sm")
+        p.y = y0 + h + 18
 
-        self.var_desktop = tk.BooleanVar(value=True)
-        self.var_startmenu = tk.BooleanVar(value=True)
-        self.var_autostart = tk.BooleanVar(value=bool(_ui().get("autostart")))
-        opts = tk.Frame(inner, bg=T["card"])
-        opts.pack(anchor="w", pady=(10, 0))
-        for var, text in ((self.var_desktop, "Desktop shortcut"),
-                          (self.var_startmenu, "Start Menu shortcut"),
-                          (self.var_autostart, "Start with Windows (silent, no UAC)")):
-            tk.Checkbutton(opts, text=text, variable=var, font=F_SMALL, fg=T["text"], bg=T["card"],
-                           activebackground=T["card"], activeforeground=T["text"],
-                           selectcolor=T["panel_hi"], bd=0, highlightthickness=0,
-                           anchor="w").pack(anchor="w", pady=1)
+        self._section_label(p, "Setup steps")
+        for i, (title, text) in enumerate((
+                ("1 · Install", "Copies Zyoon into %LOCALAPPDATA%\\Programs\\Zyoon and adds the "
+                 "uninstall entry, so it appears in Apps & features."),
+                ("2 · Shortcuts", "Desktop and Start Menu shortcuts are created through WScript.Shell — "
+                 "no administrator rights needed."),
+                ("3 · Auto-start", "Optional silent task runs at logon with highest privileges, so the "
+                 "guards work without a UAC click."))):
+            p.card(p.x, p.y, p.w, 74, 14, T["card"], T["line"])
+            p.text(p.x + 16, p.y + 14, title, "title", T["txt"])
+            p.text(p.x + 16, p.y + 36, text, "tiny", T["mut"], width=p.w - 32)
+            p.y += 82
+        p.y += 6
 
-        actions = tk.Frame(inner, bg=T["card"])
-        actions.pack(anchor="w", pady=(14, 0))
-        self.w.button(actions, "Install on this PC", self.do_install, "primary").pack(side="left")
-        self.w.button(actions, "Repair shortcuts", self.do_repair).pack(side="left", padx=6)
-        self.w.button(actions, "Uninstall", self.do_uninstall, "danger").pack(side="left")
+    def _v_settings(self, p: P):
+        self._view_head(p, "Settings", "Thresholds, guards and behaviour. Saved the moment you flip them.")
+        col = (p.w - 12) / 2
+        y0 = p.y
+        # guards
+        h = 50 + len(GUARDS) * 40 + 12
+        p.card(p.x, y0, col, h, 16, T["card"], T["line"])
+        p.icon("shield", p.x + 22, y0 + 22, 15, T["mut"])
+        p.text(p.x + 36, y0 + 14, "Guards", "title", T["txt"])
+        ry = y0 + 46
+        for key, title, note in GUARDS:
+            on = bool(self._ui().get(key))
+            p.text(p.x + 16, ry, title, "small", T["txt"])
+            p.text(p.x + 16, ry + 15, note, "tiny", T["dim"], width=col - 80)
+            p.switch(p.x + col - 54, ry + 2, on, lambda k=key: self.toggle_setting(k))
+            ry += 40
 
-        log_outer, log = self.w.card(host)
-        log_outer.pack(fill="both", expand=True, pady=(12, 0))
-        self.w.label(log, "What installation does", font=F_H2, bg=T["card"]).pack(anchor="w")
-        for line in ("Copies Zyoon.exe to %LOCALAPPDATA%\\Programs\\Zyoon (no admin needed).",
-                     "Creates a Desktop and Start Menu shortcut with the Zyoon icon.",
-                     "Adds an entry in Settings → Apps so you can uninstall normally.",
-                     "Optionally registers the silent Task Scheduler auto-start (no UAC popup).",
-                     "Your settings and logs stay in %LOCALAPPDATA%\\Zyoon and survive updates."):
-            self.w.label(log, "•  " + line, font=F_SMALL, fg=T["dim"], bg=T["card"]).pack(
-                anchor="w", pady=2)
+        # thresholds
+        h2 = 50 + 4 * 52 + 12
+        x2 = p.x + col + 12
+        p.card(x2, y0, col, h2, 16, T["card"], T["line"])
+        p.icon("sliders", x2 + 22, y0 + 22, 15, T["mut"])
+        p.text(x2 + 36, y0 + 14, "Thresholds", "title", T["txt"])
+        nums = [("ram_threshold", "RAM trim threshold", "%", 50, 99),
+                ("thermal_limit", "Thermal limit", "°C", 55, 95),
+                ("ram_interval", "Guard interval", "s", 1, 30),
+                ("clean_interval", "Cleaner interval", "min", 15, 240)]
+        ry = y0 + 48
+        for key, label, unit, lo, hi in nums:
+            value = int(self._ui().get(key, lo) or lo)
+            p.text(x2 + 16, ry, label, "small", T["txt"])
+            p.text(x2 + 16, ry + 16, f"current {value} {unit}", "tiny", T["dim"])
+            bw = 26
+            p.button(x2 + col - 96, ry + 4, "-", lambda k=key, l=lo, hh=hi: self.bump_setting(k, -1, l, hh),
+                     "default", w=bw, h=26, font="btn_sm")
+            p.text(x2 + col - 58, ry + 16, f"{value}", "mono", T["txt2"], anchor="e")
+            p.button(x2 + col - 48, ry + 4, "+", lambda k=key, l=lo, hh=hi: self.bump_setting(k, 1, l, hh),
+                     "default", w=bw, h=26, font="btn_sm")
+            ry += 52
+        p.y = y0 + max(h, h2) + 18
+
+        self._section_label(p, "Behaviour")
+        behaviour = [("start_minimized", "Start minimised to tray"),
+                     ("close_to_tray", "Closing the window keeps guards running"),
+                     ("timer_lock", "Lock the 0.5 ms system timer while running"),
+                     ("game_auto_boost", "Boost automatically when a game starts")]
+        bh = 50 + len(behaviour) * 40 + 12
+        p.card(p.x, p.y, p.w, bh, 16, T["card"], T["line"])
+        ry = p.y + 46
+        for key, label in behaviour:
+            on = bool(self._ui().get(key))
+            p.text(p.x + 16, ry, label, "small", T["txt"])
+            p.switch(p.x + p.w - 54, ry + 2, on, lambda k=key: self.toggle_setting(k))
+            ry += 40
+        p.y += bh + 18
+
+        p.button(p.x, p.y, "Reset everything to Windows defaults", self.action_revert_all, "danger",
+                 h=34, icon="refresh")
+        p.y += 52
+
+    def _v_logs(self, p: P):
+        entries = list(reversed(logbus.tail(160)))
+        self._view_head(p, "Activity log", f"{len(entries)} recent entries · everything Zyoon did, in order.",
+                        [("Export", "default", self.export_logs, "download")])
+        h = 46 + max(1, len(entries)) * 24 + 16
+        p.card(p.x, p.y, p.w, h, 16, T["card"], T["line"])
+        ry = p.y + 16
+        colours = {"ok": T["ok_tx"], "warn": T["warn_tx"], "error": T["bad_tx"]}
+        for e in entries:
+            level = str(e.get("level"))
+            p.text(p.x + 16, ry, str(e.get("time", "")), "mono", T["dim"])
+            p.pill(p.x + 76, ry - 3, level[:6], "ok" if level == "ok" else ("warn" if level == "warn" else
+                                                                          ("bad" if level == "error" else "")))
+            p.text(p.x + 160, ry, str(e.get("msg", ""))[:120], "tiny",
+                   colours.get(level, T["txt2"]))
+            ry += 24
+        if not entries:
+            p.text(p.x + 16, ry + 8, "No activity yet.", "small", T["dim"])
+        p.y += h + 16
+
+    def _v_search(self, p: P):
+        q = (self.query or "").strip().lower()
+        hits = []
+        for f in catalog.FEATURES:
+            hay = f"{f.get('title', '')} {f.get('desc', '')} {' '.join(f.get('tags') or [])}".lower()
+            if q and q in hay:
+                hits.append(f)
+        self._view_head(p, "Search", f"{len(hits)} result(s) for “{self.query}”" if q else "Type to search",
+                        [("Clear", "ghost", lambda: self.show("overview"), None)])
+        if not hits:
+            p.text(p.x, p.y + 10, "Nothing matched. Try “ram”, “timer”, “dns” or “restore”.",
+                   "small", T["mut"])
+            p.y += 60
+            return
+        for f in hits[:24]:
+            h = 62
+            p.card(p.x, p.y, p.w, h, 14, T["card"], T["line"])
+            p.text(p.x + 16, p.y + 12, f"{str(f.get('num','')).zfill(2)} · {f.get('title','')}",
+                   "small", T["txt"], width=p.w - 140)
+            p.text(p.x + 16, p.y + 34, str(f.get("desc", ""))[:120], "tiny", T["mut"], width=p.w - 200)
+            sec = next((s for s in config_sections() if s["id"] == f.get("section")), None)
+            p.button(p.x + p.w - 108, p.y + 16, sec.get("title", "Open")[:14], lambda s=f.get("section"): self.show(s or "overview"),
+                     "default", w=92, h=28, font="btn_sm")
+            p.y += h + 10
+        p.y += 8
+
+    # ── actions ─────────────────────────────────────────────────────────
+    def run_task(self, title: str, fn):
+        if self._job_title:
+            self.toast("Another action is still running", "warn")
+            return
+        self._job_title = title
+        self._job_started = time.time()
+        self._draw_top()
+
+        def runner():
+            try:
+                result = fn() or {}
+            except Exception as exc:  # noqa: BLE001
+                result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+            self.events.put(("done", title, result))
+
+        threading.Thread(target=runner, name="zyoon-task", daemon=True).start()
+
+    def _pump(self):
+        if not self.alive:
+            return
+        try:
+            while True:
+                item = self.events.get_nowait()
+                kind = item[0]
+                if kind == "done":
+                    _, title, result = item
+                    self._job_title = ""
+                    ok = bool(result.get("ok", True))
+                    msg = result.get("message") or result.get("error") or ("Done" if ok else "Failed")
+                    self.toast(f"{title} — {str(msg)[:90]}", "ok" if ok else "bad")
+                    self.render()
+                elif kind == "tray":
+                    self._on_tray(item[1])
+        except queue.Empty:
+            pass
+        except Exception:  # noqa: BLE001
+            pass
+        self.after(180, self._pump)
+
+    def _on_tray(self, action: str):
+        if action == "open":
+            self.deiconify()
+            self.lift()
+            self.focus_force()
+        elif action == "boost":
+            self.action_boost()
+        elif action == "game_mode":
+            self.action_game_mode()
+        elif action == "flush":
+            self.action_flush()
+        elif action == "pause":
+            self.action_pause()
+        elif action == "logs":
+            self.show("logs")
+            self.deiconify()
+        elif action == "exit":
+            self.on_close(force=True)
+
+    def action_boost(self):
+        self.run_task("Boost", lambda: monitor.MONITOR.boost_now())
+
+    def action_analyze(self):
+        tid = self._tool_id("safe_checks", "compat")
+        if not tid:
+            self.toast("Compatibility check is not in this build", "warn")
+            return
+        self._run_tool_by(tid)
+
+    def action_flush(self):
+        self._run_tool_by("flush", "dns", "net")
+
+    def action_restore_point(self):
+        self._run_tool_by("safe_restore", "restore_point", "restore")
+
+    def action_pause(self):
+        now = bool(self._ui().get("paused"))
+
+        def work():
+            store.STORE.patch_settings({"paused": not now})
+            return {"ok": True, "message": "guards paused" if not now else "guards resumed"}
+
+        self.run_task("Pause" if not now else "Resume", work)
+
+    def action_game_mode(self):
+        active = bool((self.snap or {}).get("game_mode"))
+
+        def work():
+            if active:
+                monitor.MONITOR._leave_game_mode()  # noqa: SLF001
+                return {"ok": True, "message": "game mode off"}
+            monitor.MONITOR._enter_game_mode(monitor.MONITOR.game or {})  # noqa: SLF001
+            return {"ok": True, "message": "game mode on"}
+
+        self.run_task("Game mode", work)
+
+    def action_quick_apply(self):
+        quick = [f for f in catalog.FEATURES if f.get("quick") and f.get("kind") == "tweak"][:4]
+
+        def work():
+            done = [f["id"] for f in quick if engine.apply(f["id"]).get("ok")]
+            return {"ok": True, "message": f"{len(done)} tweak(s) applied"}
+
+        self.run_task("Apply core four", work)
+
+    def action_apply_section(self, section_id: str):
+        feats = [f for f in catalog.FEATURES
+                 if f.get("section") == section_id and f.get("kind") == "tweak"]
+
+        def work():
+            ok = sum(1 for f in feats if engine.apply(f["id"]).get("ok"))
+            return {"ok": True, "message": f"{ok} of {len(feats)} applied"}
+
+        self.run_task("Apply recommended", work)
+
+    def action_revert_all(self):
+        self.run_task("Restore Windows defaults", engine.revert_all)
+
+    def toggle_setting(self, key: str):
+        current = bool(self._ui().get(key))
+
+        def work():
+            store.STORE.patch_settings({key: not current})
+            note = ""
+            if key == "autostart":
+                from . import autostart
+
+                res = autostart.install() if not current else autostart.remove()
+                note = " · task registered" if not current else " · task removed"
+                store.STORE.patch_settings({"autostart": bool(not current and res is not None)})
+            if key == "timer_lock":
+                from . import winapi
+
+                if not current:
+                    winapi.TIMER.lock(0.5)
+                    note = " · timer locked"
+                else:
+                    getattr(winapi.TIMER, "restore", lambda: None)()
+                    note = " · timer restored"
+            return {"ok": True, "message": f"{key} {'on' if not current else 'off'}{note}"}
+
+        self.run_task(key.replace("_", " "), work)
+
+    def bump_setting(self, key: str, delta: int, lo: int, hi: int):
+        current = int(self._ui().get(key, lo) or lo)
+        new = max(lo, min(hi, current + delta))
+        store.STORE.patch_settings({key: new})
+        self.render()
+
+    def apply_feature(self, feature: dict):
+        def work():
+            if feature.get("kind") == "setting" and feature.get("setting"):
+                store.STORE.patch_settings({feature["setting"]: True})
+                return {"ok": True, "message": f"{feature['title']} on"}
+            return engine.apply(feature["id"])
+
+        self.run_task(feature.get("title", "Apply"), work)
+
+    def revert_feature(self, feature: dict):
+        def work():
+            if feature.get("kind") == "setting" and feature.get("setting"):
+                store.STORE.patch_settings({feature["setting"]: False})
+                return {"ok": True, "message": f"{feature['title']} off"}
+            return engine.revert(feature["id"])
+
+        self.run_task(f"Revert {feature.get('title', '')}", work)
+
+    def run_feature_tool(self, fid: str):
+        def work():
+            job = tools.run_tool(fid, {})
+            return {"ok": bool(job), "message": f"{fid} started" if job else "tool missing"}
+
+        self.run_task(fid.replace("_", " "), work)
+
+    def _run_tool_by(self, *candidates):
+        tid = self._tool_id(*candidates)
+        if not tid:
+            self.toast("That tool is not in this build", "warn")
+            return None
+        self.run_feature_tool(tid)
+        return tid
 
     def do_install(self):
-        def work():
-            res = installer.install(desktop=self.var_desktop.get(),
-                                    start_menu=self.var_startmenu.get(),
-                                    autostart=self.var_autostart.get())
-            if res.get("ok") and self.var_autostart.get():
-                store.STORE.patch_settings({"autostart": True})
-            return res
-
-        self.run_task("Install", work)
+        self.run_task("Install", lambda: installer.install(desktop=True, start_menu=True))
 
     def do_repair(self):
-        self.run_task("Repair", installer.repair)
+        self.run_task("Repair shortcuts", installer.repair)
 
     def do_uninstall(self):
-        if not _confirm(self, "Uninstall Zyoon?",
-                        "Shortcuts and the Apps entry will be removed.\n"
-                        "Your settings stay in %LOCALAPPDATA%\\Zyoon."):
-            return
-        self.run_task("Uninstall", lambda: installer.uninstall(keep_files=True))
+        self.run_task("Uninstall", lambda: installer.uninstall(keep_files=False))
 
-    # ── settings ────────────────────────────────────────────────────────
-    def _view_settings(self, parent):
-        host = self._pad(parent)
-        settings = _ui()
-        outer, inner = self.w.card(host)
-        outer.pack(fill="x")
-        self.w.label(inner, "Guard thresholds", font=F_H2, bg=T["card"]).pack(anchor="w")
-        self._setting_rows = {}
-        for key, label, lo, hi, note in SLIDERS:
-            row = tk.Frame(inner, bg=T["card"])
-            row.pack(fill="x", pady=6)
-            head = tk.Frame(row, bg=T["card"])
-            head.pack(fill="x")
-            self.w.label(head, label, font=F_SMALL, bg=T["card"]).pack(side="left")
-            value_label = self.w.label(head, str(settings.get(key, lo)), font=F_SMALL,
-                                       fg=T["accent"], bg=T["card"])
-            value_label.pack(side="right")
-            scale = ttk.Scale(row, from_=lo, to=hi, orient="horizontal",
-                              style="Zyoon.Horizontal.TScale",
-                              command=lambda v, k=key, l=value_label: l.configure(text=str(int(float(v)))))
-            scale.set(settings.get(key, lo))
-            scale.pack(fill="x", pady=(4, 0))
-            self.w.label(row, note, font=F_TINY, fg=T["faint"], bg=T["card"]).pack(anchor="w")
-            self._setting_rows[key] = scale
-
-        self.w.button(inner, "Save thresholds", self._save_settings, "primary").pack(
-            anchor="w", pady=(14, 0))
-
-        behaviour_outer, behaviour = self.w.card(host)
-        behaviour_outer.pack(fill="x", pady=(12, 0))
-        self.w.label(behaviour, "Behaviour", font=F_H2, bg=T["card"]).pack(anchor="w")
-        self._behaviour_vars = {}
-        for key, label in BEHAVIOURS:
-            var = tk.BooleanVar(value=bool(settings.get(key)))
-            self._behaviour_vars[key] = var
-            tk.Checkbutton(behaviour, text=label, variable=var, font=F_SMALL, fg=T["text"],
-                           bg=T["card"], activebackground=T["card"], activeforeground=T["text"],
-                           selectcolor=T["panel_hi"], bd=0, highlightthickness=0).pack(
-                anchor="w", pady=2)
-        self.w.button(behaviour, "Save behaviour", self._save_behaviour, "primary").pack(
-            anchor="w", pady=(12, 0))
-
-        about_outer, about = self.w.card(host)
-        about_outer.pack(fill="x", pady=(12, 0))
-        self.w.label(about, "About", font=F_H2, bg=T["card"]).pack(anchor="w")
-        for line in (f"Zyoon Optimizer {config.VERSION} · build {config.BUILD}",
-                     f"Data folder: {config.DATA_DIR}",
-                     f"Mode: {'administrator' if config.is_admin() else 'limited (restart as admin for tweaks)'}",
-                     "76 features · 9 sections · 30 one-click repairs"):
-            self.w.label(about, line, font=F_SMALL, fg=T["dim"], bg=T["card"]).pack(anchor="w", pady=1)
-        row = tk.Frame(about, bg=T["card"])
-        row.pack(anchor="w", pady=(10, 0))
-        self.w.button(row, "Open data folder", self._open_data_folder).pack(side="left")
-        self.w.button(row, "Export log", self._export_log).pack(side="left", padx=6)
-        self.w.button(row, "Run self-test", self._run_selftest, "ghost").pack(side="left")
-
-    def _save_settings(self):
-        patch = {key: int(float(scale.get())) for key, scale in self._setting_rows.items()}
-        self.run_task("Save thresholds", lambda: {"ok": True,
-                                                 "message": str(store.STORE.patch_settings(patch) and "saved")})
-
-    def _save_behaviour(self):
-        patch = {key: bool(var.get()) for key, var in self._behaviour_vars.items()}
-        self.run_task("Save behaviour", lambda: {"ok": True,
-                                                 "message": str(store.STORE.patch_settings(patch) and "saved")})
-
-    def _open_data_folder(self):
+    def open_folder(self, path: str):
         try:
-            if config.IS_WINDOWS:
-                os.startfile(config.DATA_DIR)  # type: ignore[attr-defined]
-            else:
-                subprocess.Popen(["xdg-open", config.DATA_DIR])
-            self.toast("Data folder opened", "ok")
-        except Exception as exc:  # noqa: BLE001
-            self.toast(f"Could not open: {exc}", "warn")
+            os.startfile(path)  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001
+            self.toast(f"{path}", "warn")
 
-    def _export_log(self):
-        path = os.path.join(config.DATA_DIR, "zyoon-log.txt")
+    def export_logs(self):
+        path = os.path.join(config.DATA_DIR, time.strftime("zyoon-log-%Y%m%d-%H%M%S.txt"))
         try:
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(logbus.export_text())
-            self.toast(f"Log saved to {path}", "ok")
-        except OSError as exc:
-            self.toast(f"Could not save: {exc}", "warn")
+            self.toast(f"Saved {os.path.basename(path)}", "ok")
+            self.open_folder(config.DATA_DIR)
+        except Exception as exc:  # noqa: BLE001
+            self.toast(f"Export failed: {exc}", "bad")
 
-    def _run_selftest(self):
-        def work():
-            problems = []
-            for name, fn in (("catalog", lambda: len(catalog_features())),
-                             ("monitor", lambda: monitor.MONITOR.snapshot().get("timer_ms")),
-                             ("jobs", lambda: len(jobs.recent(3))),
-                             ("logbus", lambda: len(logbus.tail(3))),
-                             ("installer", lambda: installer.summary()["installed"])):
-                try:
-                    fn()
-                except Exception as exc:  # noqa: BLE001
-                    problems.append(f"{name}: {exc}")
-            return {"ok": not problems, "message": "all checks passed" if not problems
-                    else "; ".join(problems)}
+    def show_details(self, feature: dict):
+        win = tk.Toplevel(self)
+        win.title(feature.get("title", "Details"))
+        win.configure(bg=T["card"])
+        win.geometry("640x560")
+        win.transient(self)
+        head = tk.Frame(win, bg=T["card"])
+        head.pack(fill="x", padx=20, pady=(18, 6))
+        tk.Label(head, text=str(feature.get("num", "")).zfill(2), bg=T["card"], fg=T["dim"],
+                 font=self.F["mono"]).pack(side="left", padx=(0, 10))
+        tk.Label(head, text=feature.get("title", ""), bg=T["card"], fg=T["txt"],
+                 font=self.F["title"], wraplength=520, justify="left").pack(side="left")
+        body = tk.Text(win, bg=T["card"], fg=T["txt2"], relief="flat", bd=0, wrap="word",
+                       font=self.F["small"], padx=20, pady=8, insertwidth=0)
+        body.pack(fill="both", expand=True, padx=0, pady=(4, 0))
+        parts = [feature.get("desc", "")]
+        why = feature.get("why")
+        if why:
+            parts.append("\nWHY IT WORKS\n" + str(why))
+        steps = feature.get("steps")
+        if steps:
+            parts.append("\nWHAT CHANGES\n" + "\n".join(f"· {s}" for s in steps))
+        meta = " · ".join(filter(None, [
+            f"risk {feature.get('risk')}" if feature.get("risk") else "",
+            f"impact {feature.get('impact')}" if feature.get("impact") else "",
+            "needs reboot" if feature.get("restart") else "",
+            "needs admin" if feature.get("admin") else "",
+        ]))
+        if meta:
+            parts.append("\n" + meta.upper())
+        body.insert("1.0", "\n".join(parts))
+        body.configure(state="disabled")
+        bar = tk.Frame(win, bg=T["card"])
+        bar.pack(fill="x", padx=20, pady=14)
+        if feature.get("kind") != "setting":
+            label = "Revert" if self._is_on(feature) else "Apply"
+            action = (lambda: (self.revert_feature(feature), win.destroy())) if self._is_on(feature) \
+                else (lambda: (self.apply_feature(feature), win.destroy()))
+            tk.Button(bar, text=label, command=action, bg="#ffffff", fg="#0a0a0d", relief="flat",
+                      font=self.F["btn"], padx=16, pady=6, cursor="hand2").pack(side="right")
+        tk.Button(bar, text="Close", command=win.destroy, bg=T["hi"], fg=T["txt"], relief="flat",
+                  font=self.F["btn"], padx=16, pady=6, cursor="hand2").pack(side="right", padx=8)
+        win.bind("<Escape>", lambda e: win.destroy())
 
-        self.run_task("Self-test", work)
+    # ── toasts & tray ───────────────────────────────────────────────────
+    def toast(self, message: str, kind: str = "ok"):
+        try:
+            if getattr(self, "_toast", None) is not None and self._toast.winfo_exists():
+                self._toast.destroy()
+        except Exception:  # noqa: BLE001
+            pass
+        if not self.alive or not self.winfo_viewable():
+            return
+        colour = {"ok": T["ok"], "warn": T["warn"], "bad": T["bad"]}.get(kind, T["accent"])
+        win = tk.Toplevel(self)
+        win.overrideredirect(True)
+        win.configure(bg=colour)
+        frame = tk.Frame(win, bg=T["card2"])
+        frame.pack(fill="both", expand=True, padx=(3, 0))
+        tk.Label(frame, text=str(message)[:160], bg=T["card2"], fg=T["txt"], font=self.F["small"],
+                 wraplength=330, justify="left", padx=12, pady=9).pack()
+        win.update_idletasks()
+        w, h = win.winfo_width(), win.winfo_height()
+        x = self.winfo_rootx() + self.winfo_width() - w - 26
+        y = self.winfo_rooty() + self.winfo_height() - h - 26
+        win.geometry(f"+{max(0, x)}+{max(0, y)}")
+        try:
+            win.attributes("-topmost", True)
+        except Exception:  # noqa: BLE001
+            pass
+        self._toast = win
+        self.after(4000, lambda: win.destroy() if win.winfo_exists() else None)
 
-    # ── logs ────────────────────────────────────────────────────────────
-    def _view_logs(self, parent):
-        host = self._pad(parent)
-        outer, inner = self.w.card(host)
-        outer.pack(fill="both", expand=True)
-        head = tk.Frame(inner, bg=T["card"])
-        head.pack(fill="x")
-        self.w.label(head, "Activity log", font=F_H2, bg=T["card"]).pack(side="left")
-        self.w.button(head, "Refresh", lambda: self.show("logs", force=True)).pack(side="right")
-        self.w.button(head, "Clear", self._clear_log, "quiet").pack(side="right", padx=6)
-        self.w.button(head, "Export", self._export_log).pack(side="right")
+    def _start_tray(self):
+        if not self.with_tray:
+            return
+        try:
+            from .tray import Tray
 
-        text = tk.Text(inner, bg=T["panel"], fg=T["text"], font=("Consolas", 9), bd=0,
-                       highlightthickness=1, highlightbackground=T["border"], wrap="word",
-                       padx=12, pady=10, height=22)
-        text.pack(fill="both", expand=True, pady=(10, 0))
-        text.tag_configure("ok", foreground=T["ok"])
-        text.tag_configure("warn", foreground=T["warn"])
-        text.tag_configure("error", foreground=T["bad"])
-        text.tag_configure("info", foreground=T["text"])
-        text.tag_configure("command", foreground=T["accent"])
-        text.tag_configure("dim", foreground=T["faint"])
-        for entry in reversed(logbus.tail(400)):
-            level = str(entry.get("level", "info"))
-            stamp = str(entry.get("time", ""))
-            msg = str(entry.get("msg", ""))
-            cat = str(entry.get("cat", ""))
-            text.insert("end", f"{stamp}  {level.upper():<7} {cat:<9} {msg}\n", level)
-        text.configure(state="disabled")
-        text.see("end")
+            self._tray = Tray({key: (lambda k=key: self.events.put(("tray", k)))
+                               for key in ("open", "boost", "game_mode", "flush_network", "pause",
+                                           "logs", "exit")})
+            if not self._tray.start():
+                self._tray = None
+        except Exception as exc:  # noqa: BLE001
+            logbus.warn(f"Tray icon unavailable: {exc}", "ui")
+            self._tray = None
 
-    def _clear_log(self):
-        logbus._ENTRIES.clear()  # noqa: SLF001 - deliberate
-        logbus.info("Log cleared", "ui")
-        self.show("logs", force=True)
+    # ── clock ───────────────────────────────────────────────────────────
+    def _signature(self):
+        s = self._ui()
+        m = self.snap or {}
+        try:
+            cursor = logbus.cursor()
+        except Exception:  # noqa: BLE001
+            cursor = 0
+        return hash((tuple(sorted((str(k), str(v)) for k, v in s.items())), len(self._applied()),
+                     m.get("game_mode"), m.get("timer_locked"), m.get("paused"),
+                     m.get("throttled"), cursor, self.view))
 
-    # ── close ───────────────────────────────────────────────────────────
+    def _tick(self):
+        if not self.alive:
+            return
+        try:
+            self.snap = self._snapshot()
+            self._update_metrics()
+            sig = self._signature()
+            if sig != self._sig:
+                self._sig = sig
+                self.render()
+            else:
+                self._draw_top()
+        except Exception:  # noqa: BLE001
+            pass
+        self.after(1300, self._tick)
+
     def on_close(self, force: bool = False):
         if self._closed:
             return
-        keep_running = bool(_ui().get("tray_daemon")) and self._tray and not force
-        if keep_running:
+        if not force and self.with_tray and self._ui().get("close_to_tray") and self._tray:
             self.withdraw()
             try:
-                self._tray.notify("Zyoon", "Zyoon tray mein chal rahi hai — window band, guards on")
+                self._tray.notify("Zyoon Optimizer", "Still running in the tray — guards are active.")
             except Exception:  # noqa: BLE001
                 pass
-            self.toast("Tray mein chalti rahegi", "ok")
             return
         self._closed = True
-        try:
-            monitor.MONITOR.stop()
-            monitor.MONITOR.restore_services()
-            winapi.TIMER.release()
-        except Exception:  # noqa: BLE001
-            pass
+        self.alive = False
         try:
             if self._tray:
                 self._tray.stop()
         except Exception:  # noqa: BLE001
             pass
         try:
-            store.STORE.save()
+            monitor.MONITOR.stop()
         except Exception:  # noqa: BLE001
             pass
-        logbus.info("Zyoon window closed", "ui")
         try:
             self.destroy()
         except Exception:  # noqa: BLE001
             pass
 
 
-# ── module helpers ──────────────────────────────────────────────────────────
-GUARDS = [
-    ("ram_guard", "Smart RAM guard", "Trims working sets and purges standby memory"),
-    ("game_detector", "Game detector", "Switches tweaks the moment a game starts"),
-    ("priority_booster", "Priority booster", "High CPU + I/O priority for the game"),
-    ("ecoqos", "EcoQoS for idle apps", "Throttles background apps instead of the game"),
-    ("thermal_balancer", "Thermal balancer", "Balanced ↔ Ultimate Performance on temperature"),
-    ("hourly_cleaner", "Hourly cleaner", "Temp files and clipboard, quietly"),
-    ("tray_daemon", "Tray daemon", "Keeps running after the window closes"),
-    ("autostart", "Start with Windows", "Silent scheduled task, no UAC prompt"),
-]
-
-SLIDERS = [
-    ("ram_threshold", "Trim memory above (%)", 40, 97, "RAM guard sweeps when usage crosses this"),
-    ("thermal_limit", "Thermal limit (°C)", 55, 99, "Above this Zyoon drops to the Balanced plan"),
-    ("ram_interval", "RAM check every (s)", 2, 120, "How often the guard samples memory"),
-    ("clean_interval", "Junk clean every (min)", 15, 720, "Temp files and clipboard interval"),
-    ("eco_after_idle", "EcoQoS after idle (s)", 5, 600, "Background apps are throttled after this"),
-]
-
-BEHAVIOURS = [
-    ("tray_daemon", "Keep running in the tray when the window closes"),
-    ("start_minimized", "Start minimised to the tray"),
-    ("close_to_tray", "Closing the window hides it instead of quitting"),
-    ("game_auto_boost", "Boost automatically when a game launches"),
-    ("timer_lock", "Lock the system timer to 0.5 ms while Zyoon runs"),
-    ("sim_game_running", "Pretend a game is running (for testing)"),
-]
-
-
-def catalog_features() -> list[dict]:
-    from . import catalog as catalog_mod
-
-    return catalog_mod.FEATURES
-
-
-def catalog_get(fid: str):
-    from . import catalog as catalog_mod
-
-    return catalog_mod.get(fid)
-
-
-def config_sections() -> list[dict]:
-    from . import catalog as catalog_mod
-
-    return catalog_mod.SECTIONS
-
-
-def _state_of(feature: dict) -> tuple[str, str]:
-    if feature["kind"] == "setting":
-        on = bool(_ui().get(feature.get("setting")))
-        return ("ON", "ok") if on else ("OFF", "mute")
-    if feature["kind"] == "tool":
-        last = store.STORE.data.get("last_run", {}).get(feature["id"])
-        if not last:
-            return ("READY", "mute")
-        try:
-            return (f"RAN {time.strftime('%H:%M', time.localtime(float(last)))}", "accent")
-        except (TypeError, ValueError, OSError):
-            return ("RAN", "accent")
-    applied = store.STORE.is_applied(feature["id"])
-    return ("APPLIED", "ok") if applied else ("READY", "mute")
-
-
-def _changes(feature: dict) -> list[str]:
-    out = []
-    for step in feature.get("steps", [])[:8]:
-        kind = step.get("k")
-        if kind == "reg":
-            out.append(f"registry · {step.get('path', '')}\\{step.get('name', '')} = {step.get('value')}")
-        elif kind == "cmd":
-            out.append(f"command · {str(step.get('cmd'))[:90]}")
-        elif kind == "svc":
-            out.append(f"service · {step.get('name')} → {step.get('action')}")
-    return out
-
-
-def _tool_result(tool_id: str) -> dict:
-    job = tools.run_tool(tool_id, {})
-    if not job:
-        return {"ok": False, "error": f"{tool_id} is not available in this build"}
-    return {"ok": True, "message": "started", "job": job.as_dict()}
-
-
-def _autostart_state() -> str:
-    try:
-        from . import autostart
-
-        return f"auto-start: {autostart.status().get('state', 'unknown')}"
-    except Exception as exc:  # noqa: BLE001
-        return f"auto-start unknown ({exc})"
-
-
-def _safe(fn, fallback):
-    try:
-        return fn()
-    except Exception:  # noqa: BLE001
-        return fallback
-
-
-def _system_info() -> list[tuple[str, str]]:
-    try:
-        from . import sysinfo
-
-        info = sysinfo.inventory()
-    except Exception:  # noqa: BLE001
-        info = {}
-    return [
-        ("Computer", str(info.get("host", "—"))),
-        ("Processor", str(info.get("cpu", "—"))[:46]),
-        ("Graphics", str(info.get("gpu", "—"))[:46]),
-        ("Memory", f"{info.get('ram_gb', '—')} GB"),
-        ("Windows", str(info.get("os", "—"))[:46]),
-        ("Cores / build", f"{info.get('cores', '—')} threads · {info.get('build', '—')}"),
-    ]
-
-
-def _insights() -> list[dict]:
-    try:
-        from . import server
-
-        return server.insights()
-    except Exception:  # noqa: BLE001
-        return []
-
-
-def _confirm(parent, title: str, text: str) -> bool:
-    from tkinter import messagebox
-
-    return bool(messagebox.askyesno(title, text, parent=parent))
-
-
+# ── entry points ──────────────────────────────────────────────────────────
 def launch(start_section: str = "overview", with_tray: bool = True) -> int:
-    """Starts the window. Returns the process exit code."""
+    """Starts the real window. Returns the process exit code."""
     app = ZyoonDesktop(start_section=start_section, with_tray=with_tray)
+    app.after(180, app._pump)  # noqa: SLF001
     try:
         app.mainloop()
     finally:
         if not app._closed:  # noqa: SLF001
             app.on_close(force=True)
     return 0
+
+
+def ui_selftest(verbose: bool = True) -> int:
+    """Builds every screen once (hidden) and reports what it found — used by CI."""
+    views = ["overview"] + [s["id"] for s in config_sections()] + ["games", "install",
+                                                                   "settings", "logs"]
+    problems: list[str] = []
+    lines: list[str] = []
+    try:
+        app = ZyoonDesktop(start_section="overview", with_tray=False)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[FAIL] window: {type(exc).__name__}: {exc}", flush=True)
+        return 1
+    try:
+        app.withdraw()
+        app.strict = True
+        app.update()
+        lines.append(f"[ OK ] window: {app.title()}")
+        for vid in views:
+            app.view = vid
+            app.render(keep_scroll=False)
+            app.update()
+            items = len(app.cv.find_all())
+            lines.append(f"[ OK ] view {vid:<10} {items:4d} items")
+            if items < 6:
+                problems.append(f"{vid} rendered almost nothing ({items} items)")
+        app.view = "overview"
+        app.render(keep_scroll=False)
+        app.update()
+        if app.rail.winfo_width() < 40:
+            problems.append("icon rail is too narrow")
+        lines.append(f"[ OK ] icon rail {app.rail.winfo_width()}px · {len(RAIL)} destinations")
+        app.search.insert(0, "timer")
+        app._on_search(None)  # noqa: SLF001
+        app.update()
+        lines.append(f"[ OK ] search results {len(app.cv.find_all())} items")
+        app.query = ""
+        app.search.delete(0, "end")
+    except Exception as exc:  # noqa: BLE001
+        import traceback
+
+        problems.append(f"{type(exc).__name__}: {exc}")
+        lines.append(traceback.format_exc())
+    finally:
+        try:
+            app.alive = False
+            app.destroy()
+        except Exception:  # noqa: BLE001
+            pass
+
+    ok = not problems
+    if verbose:
+        for line in lines:
+            print(line, flush=True)
+        for problem in problems:
+            print(f"[FAIL] {problem}", flush=True)
+        print("RESULT: " + ("PASS" if ok else "FAIL"), flush=True)
+    try:
+        path = os.path.join(config.LOG_DIR, "ui-selftest.txt")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines + [f"[FAIL] {p}" for p in problems]))
+            fh.write("\nRESULT: " + ("PASS" if ok else "FAIL") + "\n")
+    except OSError:
+        pass
+    return 0 if ok else 1
 
 
 def _capture(hwnd: int, width: int, height: int, path: str) -> bool:
@@ -1451,7 +1825,7 @@ def _capture(hwnd: int, width: int, height: int, path: str) -> bool:
     head = Header()
     head.biSize = ctypes.sizeof(Header)
     head.biWidth = width
-    head.biHeight = -height  # top-down, so the BMP is not upside down
+    head.biHeight = -height  # top-down DIB
     head.biPlanes = 1
     head.biBitCount = 32
     head.biCompression = 0
@@ -1471,7 +1845,7 @@ def _capture(hwnd: int, width: int, height: int, path: str) -> bool:
     return True
 
 
-def screenshot(path: str) -> int:
+def screenshot(path: str, view: str = "overview") -> int:
     """`Zyoon.exe --ui-screenshot out.bmp` — CI uses this to eyeball the real window."""
     if not config.IS_WINDOWS:
         print("[skip] screenshots need Windows", flush=True)
@@ -1480,11 +1854,12 @@ def screenshot(path: str) -> int:
         monitor.MONITOR.start()
     except Exception:  # noqa: BLE001
         pass
-    app = ZyoonDesktop(start_section="overview", with_tray=False)
+    app = ZyoonDesktop(start_section=view, with_tray=False)
     app.update_idletasks()
     app.update()
-    for delay in (600, 1400):  # real CPU/RAM numbers, not zeros
-        app.after(delay, lambda: app._tick())  # noqa: SLF001
+    app.view = view
+    app.render(keep_scroll=False)
+    app.after(700, app.render)
     result = {"ok": False}
 
     def grab() -> None:
@@ -1505,74 +1880,3 @@ def screenshot(path: str) -> int:
     app.after(2600, grab)
     app.mainloop()
     return 0 if result["ok"] else 1
-
-
-def ui_selftest(verbose: bool = True) -> int:
-    """Builds every screen once and reports what it found — used by CI.
-
-    A desktop build that cannot create its widgets is useless, so this runs the real
-    Tk window (hidden), walks all 13 views and fails loudly on any exception.
-    """
-    problems: list[str] = []
-    lines: list[str] = []
-    try:
-        app = ZyoonDesktop(start_section="overview", with_tray=False)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[FAIL] window: {type(exc).__name__}: {exc}", flush=True)
-        return 1
-    try:
-        app.withdraw()
-        app.update_idletasks()
-        lines.append(f"[ OK ] window: {app.title()}")
-        sections = ["overview"] + [s["id"] for s in config_sections()] + \
-                   ["games", "install", "settings", "logs"]
-        total_widgets = 0
-        for sid in sections:
-            try:
-                app.show(sid, force=True)
-                app.update_idletasks()
-                count = _count_widgets(app._views[sid])  # noqa: SLF001
-                total_widgets += count
-                if count < 3:
-                    problems.append(f"{sid}: only {count} widgets")
-                lines.append(f"[ OK ] view {sid:<9} {count:>4} widgets")
-            except Exception as exc:  # noqa: BLE001
-                problems.append(f"{sid}: {type(exc).__name__}: {exc}")
-                lines.append(f"[FAIL] view {sid}: {type(exc).__name__}: {exc}")
-        # interactions that do not touch the registry
-        try:
-            app.show("settings", force=True)
-            app.update_idletasks()
-            lines.append("[ OK ] settings controls rendered")
-        except Exception as exc:  # noqa: BLE001
-            problems.append(f"settings controls: {exc}")
-        lines.append(f"[ OK ] widgets total: {total_widgets}")
-    finally:
-        try:
-            app._closed = True  # noqa: SLF001
-            app.destroy()
-        except Exception:  # noqa: BLE001
-            pass
-
-    verdict = "PASS" if not problems else "FAIL"
-    if verbose:
-        print("\n".join(lines), flush=True)
-        for problem in problems:
-            print(f"[FAIL] {problem}", flush=True)
-        print(f"RESULT: {verdict}", flush=True)
-    try:
-        with open(os.path.join(config.LOG_DIR, "ui-selftest.txt"), "w", encoding="utf-8") as fh:
-            fh.write("\n".join(lines + [f"RESULT: {verdict}"] + problems) + "\n")
-    except OSError:
-        pass
-    return 0 if not problems else 1
-
-
-def _count_widgets(widget) -> int:
-    total = 1
-    for child in widget.winfo_children():
-        total += _count_widgets(child)
-    return total
-
-
-__all__ = ["ZyoonDesktop", "launch", "ui_selftest", "catalog_features", "config_sections"]
