@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 import os
 import random
+import sys
 import queue
 import threading
 import time
@@ -2145,21 +2146,45 @@ def _capture(hwnd: int, width: int, height: int, path: str) -> bool:
     return True
 
 
+def _shot_trace(message: str) -> None:
+    """Screenshot runs append to a trace file so a hang can be located from CI."""
+    try:
+        line = f"{time.strftime('%H:%M:%S')} {message}\n"
+        with open(os.path.join(config.LOG_DIR, "shot-trace.txt"), "a", encoding="utf-8") as fh:
+            fh.write(line)
+        print(f"[shot] {message}", flush=True)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def screenshot(path: str, view: str = "overview") -> int:
     """`Zyoon.exe --ui-screenshot out.bmp` — CI uses this to eyeball the real window."""
     if not config.IS_WINDOWS:
         print("[skip] screenshots need Windows", flush=True)
         return 0
     try:
+        os.remove(os.path.join(config.LOG_DIR, "shot-trace.txt"))
+    except OSError:
+        pass
+    _shot_trace(f"start view={view} path={path}")
+    try:
         monitor.MONITOR.start()
     except Exception:  # noqa: BLE001
         pass
-    app = ZyoonDesktop(start_section=view, with_tray=False)
-    app.update_idletasks()
-    app.update()
-    app.view = view
-    app.render(keep_scroll=False)
-    app.after(700, app.render)
+    try:
+        app = ZyoonDesktop(start_section=view, with_tray=False)
+        _shot_trace("window built")
+        app.update_idletasks()
+        app.update()
+        app.view = view
+        app.render(keep_scroll=False)
+        _shot_trace("first render done")
+        app.after(700, app.render)
+    except Exception as exc:  # noqa: BLE001
+        import traceback
+
+        _shot_trace(f"FAILED to build: {type(exc).__name__}: {exc}\n{traceback.format_exc()}")
+        return 1
     result = {"ok": False}
 
     def grab() -> None:
@@ -2172,7 +2197,9 @@ def screenshot(path: str, view: str = "overview") -> int:
         width, height = rect[2] - rect[0], rect[3] - rect[1]
         if width <= 0 or height <= 0:
             width, height = app.winfo_width(), app.winfo_height()
+        _shot_trace("capturing")
         result["ok"] = _capture(hwnd, width, height, path)
+        _shot_trace(f"capture {'ok' if result['ok'] else 'failed'} {width}x{height}")
         print(f"[{'OK' if result['ok'] else 'FAIL'}] screenshot {width}x{height} -> {path}",
               flush=True)
         app.after(50, lambda: app.on_close(force=True))
@@ -2180,4 +2207,8 @@ def screenshot(path: str, view: str = "overview") -> int:
     app.after(2600, grab)
     app.after(22000, lambda: app.on_close(force=True))  # watchdog: never hang CI
     app.mainloop()
-    return 0 if result["ok"] else 1
+    _shot_trace("mainloop returned")
+    code = 0 if result["ok"] else 1
+    # Hard exit: a background scan must never keep the shot process alive.
+    sys.stdout.flush()
+    os._exit(code)
