@@ -441,7 +441,9 @@ class ZyoonDesktop(tk.Tk):
         self.disk = self._disk()
         self.snap = self._snapshot()
         self.insights = self._insights()
-        self.games_list = self._games()
+        self.games_list: list = []
+        self._games_loaded = False
+        self._games_loading = False
 
         self.configure(bg=T["bg"])
         self.title(f"{config.APP_NAME} {config.VERSION}")
@@ -1431,8 +1433,27 @@ class ZyoonDesktop(tk.Tk):
         self._feature_grid(p, feats)
         p.y += 8
 
+    def _load_games(self):
+        """Launcher scan runs in the background — it can be slow on big drives."""
+        if self._games_loading or self._games_loaded:
+            return
+        self._games_loading = True
+
+        def work():
+            try:
+                found = self._games()
+            except Exception:  # noqa: BLE001
+                found = []
+            self.games_list = found
+            self._games_loaded = True
+            self._games_loading = False
+            self.events.put(("rerender",))
+
+        threading.Thread(target=work, name="zyoon-games", daemon=True).start()
+
     def _v_games(self, p: P):
         m = self.snap or {}
+        self._load_games()
         game = m.get("game") or {}
         self._view_head(p, "Games", "Detect titles, switch profiles, keep the frame rate honest.",
                         [("Scan now", "default", lambda: self._run_tool_by("detect", "game"), "search")])
@@ -1670,6 +1691,8 @@ class ZyoonDesktop(tk.Tk):
                     self.render()
                 elif kind == "tray":
                     self._on_tray(item[1])
+                elif kind == "rerender":
+                    self.render()
         except queue.Empty:
             pass
         except Exception:  # noqa: BLE001
@@ -2155,5 +2178,6 @@ def screenshot(path: str, view: str = "overview") -> int:
         app.after(50, lambda: app.on_close(force=True))
 
     app.after(2600, grab)
+    app.after(22000, lambda: app.on_close(force=True))  # watchdog: never hang CI
     app.mainloop()
     return 0 if result["ok"] else 1

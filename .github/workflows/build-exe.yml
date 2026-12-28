@@ -139,7 +139,14 @@ jobs:
           Add-Type -AssemblyName System.Drawing
           foreach ($view in @("overview", "settings", "repair", "games")) {
             $bmp = Join-Path $env:TEMP "zyoon-$view.bmp"
-            & "dist\Zyoon-debug.exe" --ui-screenshot $bmp --ui-view $view
+            if (Test-Path $bmp) { Remove-Item $bmp -Force }
+            $proc = Start-Process -FilePath "dist\Zyoon-debug.exe" `
+              -ArgumentList @("--ui-screenshot", $bmp, "--ui-view", $view) `
+              -NoNewWindow -PassThru
+            if (-not $proc.WaitForExit(60000)) {
+              $proc.Kill()
+              Write-Output "::warning title=shot::$view took too long, skipped"
+            }
             if (-not (Test-Path $bmp)) {
               Write-Output "::warning title=shot::no screenshot for $view"
               continue
