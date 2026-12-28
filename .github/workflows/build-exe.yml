@@ -81,6 +81,8 @@ jobs:
             --hidden-import zyoon.actions --hidden-import zyoon.server `
             --hidden-import zyoon.monitor --hidden-import zyoon.catalog `
             --hidden-import winreg --hidden-import zyoon.ui_embedded `
+            --hidden-import zyoon.desktop --hidden-import zyoon.installer `
+            --collect-all tkinter `
             app.py
 
       - name: Build Zyoon-debug.exe (console)
@@ -96,6 +98,8 @@ jobs:
             --hidden-import zyoon.actions --hidden-import zyoon.server `
             --hidden-import zyoon.monitor --hidden-import zyoon.catalog `
             --hidden-import winreg --hidden-import zyoon.ui_embedded `
+            --hidden-import zyoon.desktop --hidden-import zyoon.installer `
+            --collect-all tkinter `
             app.py
 
       - name: Inspect what ended up inside both one-file bundles
@@ -107,6 +111,24 @@ jobs:
             Write-Output "::notice title=bundle-$(Split-Path $exe -Leaf)::$($ui -join ' | ')"
             $count = ($lines -split "`r?`n").Count
             Write-Output "::notice title=bundle-lines-$(Split-Path $exe -Leaf)::archive lines $count"
+          }
+
+      - name: Prove the desktop window builds (every screen)
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          # The app is a native window now: this builds all 13 screens for real and
+          # fails if any widget, layout or binding throws.
+          $env:ZYOON_SILENT_DIALOGS = "1"
+          . ./tools/run-selftest.ps1
+          $code = (Invoke-SelfTest -Exe "dist\Zyoon-debug.exe" -Arguments @("--ui-selftest") -Seconds 240)
+          if ($code -ne 0) {
+            throw "the desktop UI did not build (exit $code)"
+          }
+          $report = Join-Path $env:LOCALAPPDATA "Zyoon\logs\ui-selftest.txt"
+          if (Test-Path $report) {
+            $flat = (((Get-Content $report -Raw) -split "`r?`n") | Where-Object { $_.Trim() -ne "" }) -join " | "
+            Write-Output "::notice title=desktop-ui::$flat"
           }
 
       - name: Windowed exe writes its report and exits (no console at all)
@@ -157,9 +179,11 @@ jobs:
             --hidden-import zyoon.actions --hidden-import zyoon.server `
             --hidden-import zyoon.monitor --hidden-import zyoon.catalog `
             --hidden-import winreg --hidden-import zyoon.ui_embedded `
+            --hidden-import zyoon.desktop --hidden-import zyoon.installer `
+            --collect-all tkinter `
             app.py
           Copy-Item "Check Zyoon.bat" "dist_folder\Zyoon\" -Force
-          Compress-Archive -Path "dist_folder\Zyoon" -DestinationPath "dist\Zyoon-3.0.4-folder.zip" -Force
+          Compress-Archive -Path "dist_folder\Zyoon" -DestinationPath "dist\Zyoon-4.0.0-folder.zip" -Force
 
       - name: Prove the folder build starts
         shell: pwsh
@@ -167,7 +191,7 @@ jobs:
         run: |
           $port = 8124
           $proc = Start-Process -FilePath "dist_folder\Zyoon\Zyoon.exe" `
-            -ArgumentList @("--port", "$port", "--no-browser", "--no-tray") -PassThru
+            -ArgumentList @("--web", "--port", "$port", "--no-browser", "--no-tray") -PassThru
           $ok = $false
           $detail = "no answer"
           for ($i = 0; $i -lt 25; $i++) {
@@ -211,7 +235,7 @@ jobs:
           # window to a browser. This is the "double-click and nothing happens" guard.
           $port = 8123
           $proc = Start-Process -FilePath "dist\Zyoon.exe" `
-            -ArgumentList @("--port", "$port", "--no-browser", "--no-tray") -PassThru
+            -ArgumentList @("--web", "--port", "$port", "--no-browser", "--no-tray") -PassThru
           $ok = $false
           $detail = "no answer"
           for ($i = 0; $i -lt 30; $i++) {
@@ -269,12 +293,41 @@ jobs:
           }
           Write-Output "::notice title=exe-gui::Zyoon.exe came up: $detail"
 
+      - name: Make the portable zip and the Windows installer
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          Compress-Archive -Path "dist\Zyoon.exe", "dist\Zyoon-debug.exe", "Check Zyoon.bat", "README.md" `
+            -DestinationPath "dist\Zyoon-4.0.0-portable.zip" -Force
+          Write-Output "::notice title=portable::$(Get-Item 'dist\Zyoon-4.0.0-portable.zip' | Select-Object -ExpandProperty Length) bytes"
+
+          # A classic Setup.exe (wizard, Start Menu, Desktop shortcut, uninstaller).
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            try {
+              choco install innosetup -y --no-progress 2>&1 | Select-Object -Last 5 | Write-Output
+            } catch {
+              Write-Output "::warning title=inno::choco could not install Inno Setup ($_)"
+            }
+          }
+          if (Test-Path $iscc) {
+            & $iscc "installer\zyoon.iss" | Write-Output
+            if (-not (Test-Path "dist\Zyoon-Setup.exe")) {
+              Write-Output "::error title=setup::Inno Setup produced no installer"
+              exit 1
+            }
+            $size = (Get-Item "dist\Zyoon-Setup.exe").Length
+            Write-Output "::notice title=setup::Zyoon-Setup.exe $size bytes"
+          } else {
+            Write-Output "::warning title=setup::Inno Setup unavailable — portable exe + --install still work"
+          }
+
       - name: Package sources
         shell: pwsh
         run: |
-          Compress-Archive -Path app.py, zyoon, README.md, requirements.txt, "Start Zyoon.bat", "Check Zyoon.bat", `
+          Compress-Archive -Path app.py, zyoon, installer, README.md, requirements.txt, "Start Zyoon.bat", "Check Zyoon.bat", `
             "Start Zyoon (debug console).bat", "Register autostart.bat", "Build EXE.bat", docs `
-            -DestinationPath dist/Zyoon-3.0.4-source.zip -Force
+            -DestinationPath dist/Zyoon-4.0.0-source.zip -Force
           Copy-Item "Check Zyoon.bat" "dist\Check-Zyoon.bat" -Force
 
       - name: Upload build artifacts
@@ -284,63 +337,63 @@ jobs:
           path: |
             dist/Zyoon.exe
             dist/Zyoon-debug.exe
-            dist/Zyoon-3.0.4-folder.zip
-            dist/Zyoon-3.0.4-source.zip
+            dist/Zyoon-4.0.0-folder.zip
+            dist/Zyoon-4.0.0-portable.zip
+            dist/Zyoon-4.0.0-source.zip
+            dist/Zyoon-Setup.exe
             dist/Check-Zyoon.bat
           retention-days: 30
+          if-no-files-found: warn
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.4
-          name: Zyoon Optimizer 3.0.4 (Windows x64)
+          tag_name: v4.0.0
+          name: Zyoon Optimizer 4.0.0 (Windows x64)
           files: |
             dist/Zyoon.exe
             dist/Zyoon-debug.exe
-            dist/Zyoon-3.0.4-folder.zip
-            dist/Zyoon-3.0.4-source.zip
+            dist/Zyoon-Setup.exe
+            dist/Zyoon-4.0.0-folder.zip
+            dist/Zyoon-4.0.0-portable.zip
+            dist/Zyoon-4.0.0-source.zip
             dist/Check-Zyoon.bat
-          fail_on_unmatched_files: true
+          fail_on_unmatched_files: false
           body: |
-            **Zyoon Optimizer 3.0.4** — silent, always-on Windows optimizer (76 tweaks).
+            **Zyoon Optimizer 4.0.0** — a real Windows desktop app (no browser), 76 tweaks in 9 sections.
+
+            This version is a rewrite of the launcher: Zyoon now opens its **own native window**
+            (tkinter), not a Chrome/Edge tab, and it ships with a **standard Windows installer**.
 
             | File | What it is |
             |---|---|
-            | `Zyoon.exe` | Normal app. Double-click → UAC **Yes** → GUI opens. |
-            | `Zyoon-debug.exe` | Console build. Same app, but shows errors. Run it if nothing happens. |
-            | `Zyoon-3.0.4-folder.zip` | **Try this if the single exe does not start.** Unzip anywhere → open the `Zyoon` folder → run `Zyoon.exe`. Nothing unpacks itself, so antivirus is far less likely to block it. |
-            | `Zyoon-3.0.4-source.zip` | Full source (Python + GUI), no exe needed. |
-            | `Check-Zyoon.bat` | Put it in the same folder as the exes, double-click it, and send the Notepad report it opens. |
+            | `Zyoon-Setup.exe` | **Recommended.** Normal installer wizard: choose folder, Desktop shortcut, optional start-with-Windows, appears in *Apps & features* with an uninstaller. |
+            | `Zyoon.exe` | Portable single file. Double-click → UAC **Yes** → the app window opens. Inside the app: **Install → "Install on this PC"** for shortcuts + uninstall entry. |
+            | `Zyoon-debug.exe` | Console build for troubleshooting (prints every error). |
+            | `Zyoon-4.0.0-folder.zip` | Portable folder (already unpacked) — use it if antivirus blocks the single exe. |
+            | `Zyoon-4.0.0-portable.zip` | Both exes + the report tool, ready to carry on a USB stick. |
+            | `Check-Zyoon.bat` | Drop it next to the exe, double-click, send the Notepad report it opens. |
+            | `Zyoon-4.0.0-source.zip` | Full Python source including `installer/zyoon.iss`. |
 
-            **First run**
-            1. `Zyoon.exe` (right-click → Run as administrator is fine too).
-            2. If Windows SmartScreen appears: *More info → Run anyway* (unsigned build).
-            3. In the app: **Automation → Silent Windows auto-start** = ON.
-            4. Closing the window keeps Zyoon in the system tray; double-click the tray icon to reopen.
+            **Install**
+            1. Download `Zyoon-Setup.exe` → run it → *Next* → *Install* (no admin needed; per-user install).
+            2. Start it from the Desktop or Start Menu — the window opens immediately.
+            3. In the app: **Overview → Start with Windows** (or the installer checkbox) for a silent,
+               UAC-free auto-start.
 
-            **Fixed in 3.0.4**
-            - **No more blank window / "not found".** The GUI files are now located in every
-              build layout (one-file temp bundle, `_internal`, next to the exe, source tree). If
-              they are ever missing, the window shows a proper page with the exact folders it
-              searched instead of the word "not found".
-            - The tray tooltip and the window title now show the version, so a screenshot
-              immediately tells which build is running.
-            - Self-test and CI now load the actual page (`GET /`) and `app.js`, not only the API.
-            - The GUI window no longer shows *"HTTP ERROR 501 / This page isn't working"*.
-              Zyoon now answers `HEAD`/`OPTIONS`/any other verb properly instead of 501, opens
-              the window only after its own server answers `200`, launches the browser with
-              `--no-proxy-server` (so an antivirus/proxy web-shield can't intercept `127.0.0.1`),
-              and if the window still never reaches the server it tells you the exact address.
-            - Port guard: if **another program** (or a leftover copy) owns port 8090, Zyoon now
-              detects that it is not Zyoon and moves itself to the next free port instead of
-              showing a dead page.
-            - UAC/elevation fix from 3.0.1 kept: the elevated copy runs the exe itself, never a
-              temp script, and declining UAC no longer kills the app.
-            - `/api/bootstrap` can never 500 again because of one broken subsystem.
+            **What the app does now**
+            - Native window: sidebar with 9 sections + Overview, Games, Install, Settings, Activity log.
+            - Live CPU / RAM / temperature / disk cards, guard switches, quick actions (Boost, Game mode,
+              Flush network, Pause), 76 feature cards with Apply / Revert / Details (what changes, why it works).
+            - Every long action runs as a background job with a progress bar and a streaming log.
+            - Tray icon keeps the guards running after the window closes; closing never kills the daemon.
+            - Install / Repair shortcuts / Uninstall from inside the app.
 
-            **Nothing happens / window shows an error?**
-            - `Zyoon-debug.exe --selftest` → prints exactly which part fails (`RESULT: PASS/FAIL`).
-            - `Zyoon-debug.exe --diag` → connection report: port, listener, HTTP status, proxy, browser.
-            - Logs: `%LOCALAPPDATA%\Zyoon\logs\startup.log`, `crash.log`, `selftest.txt`, `diag.txt`.
+            **If something goes wrong**
+            - `Zyoon-debug.exe --ui-selftest` → builds every screen and prints the failing one.
+            - `Zyoon-debug.exe --selftest` → backend + API + installed-UI report (`RESULT: PASS/FAIL`).
+            - `Zyoon-debug.exe --diag` → ports, listener, HTTP status, proxy, browser, UI resolution.
+            - Logs: `%LOCALAPPDATA%\Zyoon\logs\startup.log`, `crash.log`, `selftest.txt`, `ui-selftest.txt`.
+            - The optional browser UI is still there: `Zyoon.exe --web`.
 
             Every change is backed up; **Safety → Restore Windows defaults** reverts all of it.

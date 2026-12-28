@@ -103,7 +103,8 @@ def _early_elevate() -> None:
     argv = sys.argv[1:]
     if os.name != "nt" or "--no-elevate" in argv or os.environ.get("ZYOON_ELEVATED") == "1":
         return
-    if _is_admin_early() or any(f in argv for f in ("--daemon", "--selftest", "--diag")):
+    if _is_admin_early() or any(f in argv for f in ("--daemon", "--selftest", "--diag",
+                                                    "--ui-selftest", "--install", "--uninstall")):
         return
     flags = [a for a in argv if a not in ("--elevated",)]
     exe = sys.executable
@@ -627,6 +628,23 @@ def run_selftest() -> int:
 
     probe("gui page", page_probe, limit=25)
 
+    def desktop_probe():
+        """The desktop UI must at least import cleanly (Tk itself is tested by --ui-selftest)."""
+        from zyoon import desktop as desktop_mod
+
+        views = 1 + len(desktop_mod.config_sections()) + 4
+        return f"{views} screens ready · tkinter import ok"
+
+    probe("desktop ui", desktop_probe, hard=config.IS_WINDOWS, limit=25)
+
+    def installer_probe():
+        from zyoon import installer as installer_mod
+
+        info = installer_mod.summary()
+        return f"installed={info['installed']} · {os.path.basename(info['root'])}"
+
+    probe("installer", installer_probe, limit=15)
+
     def verbs_probe():
         """Chromium/AV shims probe with HEAD and other verbs — a 501 there is shown to
         the user as a blank "HTTP ERROR 501" page instead of the app."""
@@ -693,6 +711,124 @@ def run_selftest() -> int:
         pass
     os._exit(0 if ok else 1)
     return 0 if ok else 1
+
+
+INSTANCE_LOCK = None
+
+
+def _take_instance_lock() -> bool:
+    """One Zyoon window per user — a second double-click just says where it is."""
+    global INSTANCE_LOCK
+    lock_port = (config.PORT + 7) % 65000
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 0)
+        sock.bind(("127.0.0.1", lock_port))
+        sock.listen(1)
+        INSTANCE_LOCK = sock
+        return True
+    except OSError:
+        return False
+
+
+def run_desktop(args) -> int:
+    """Default launch: a real native window (tkinter), tray icon, background guards."""
+    stage("desktop", f"v{config.VERSION} admin={config.is_admin()}")
+    if not _take_instance_lock():
+        logbus.info("Zyoon is already running — look for the tray icon", "app")
+        _msgbox("Zyoon already running hai.\n\n"
+                "Tray icon (clock ke paas) par double-click karein window kholne ke liye.",
+                "Zyoon Optimizer", 0x40)
+        return 0
+
+    try:
+        from zyoon import desktop  # imported late: tkinter must never break --selftest
+    except Exception as exc:  # noqa: BLE001
+        stage("desktop-import-failed", str(exc))
+        _msgbox("Desktop UI load nahi hui.\n\n"
+                f"{type(exc).__name__}: {exc}\n\n"
+                "Aap --web flag ke sath browser UI chala sakte hain:\n"
+                f"  {os.path.basename(sys.executable)} --web",
+                "Zyoon Optimizer — startup error")
+        return 1
+
+    monitor.MONITOR.start()
+    stage("daemon-started", "desktop")
+    if STORE.settings.get("timer_lock") and not STORE.settings.get("paused"):
+        try:
+            winapi.TIMER.lock(0.5)
+        except Exception:  # noqa: BLE001
+            pass
+    if not STORE.settings.get("first_run_done"):
+        STORE.patch_settings({"first_run_done": True})
+        logbus.info("First run · a restore point is created before the first tweak", "safety")
+
+    start = "overview"
+    if STORE.settings.get("start_minimized") and STORE.settings.get("tray_daemon"):
+        start = "overview"
+    try:
+        code = desktop.launch(start_section=start, with_tray=not args.no_tray)
+    except Exception as exc:  # noqa: BLE001
+        crash_report(exc)
+        return 1
+    stage("desktop-closed", str(code))
+    return code
+
+
+def run_ui_selftest() -> int:
+    """`Zyoon.exe --ui-selftest` — builds every screen once (used by CI)."""
+    print(f"{config.APP_NAME} {config.VERSION} desktop self-test", flush=True)
+    try:
+        from zyoon import desktop
+    except Exception as exc:  # noqa: BLE001
+        import traceback
+
+        print(f"[FAIL] desktop import: {type(exc).__name__}: {exc}", flush=True)
+        try:
+            with open(os.path.join(config.LOG_DIR, "ui-selftest.txt"), "w",
+                      encoding="utf-8") as fh:
+                fh.write("desktop import failed\n" + traceback.format_exc() + "\nRESULT: FAIL\n")
+        except OSError:
+            pass
+        return 1
+    code = desktop.ui_selftest(verbose=True)
+    if code != 0 and no_console_output() and not os.environ.get("ZYOON_SILENT_DIALOGS"):
+        _msgbox("Desktop self-test failed — details in ui-selftest.txt",
+                "Zyoon desktop self-test", 0x10)
+    return code
+
+
+def run_install() -> int:
+    """`Zyoon.exe --install` — copy into the user profile, shortcuts, Apps entry."""
+    from zyoon import installer
+
+    result = installer.install(desktop=True, start_menu=True,
+                               autostart=bool(STORE.settings.get("autostart")))
+    lines = [f"Installed: {'yes' if result.get('ok') else 'no'}",
+             f"Folder: {result.get('root', installer.install_root())}"]
+    lines += [f"· {step}" for step in result.get("steps", [])]
+    if result.get("error"):
+        lines.append(f"Error: {result['error']}")
+    report = "\n".join(lines)
+    print(report, flush=True)
+    stage("install", report.replace("\n", " | ")[:400])
+    if no_console_output() and not os.environ.get("ZYOON_SILENT_DIALOGS"):
+        _msgbox(report + "\n\nDesktop shortcut se Zyoon khul jayegi.",
+                "Zyoon Optimizer — install", 0x40 if result.get("ok") else 0x10)
+    return 0 if result.get("ok") else 1
+
+
+def run_uninstall() -> int:
+    """`Zyoon.exe --uninstall` — remove shortcuts, Apps entry and the program folder."""
+    from zyoon import installer
+
+    result = installer.uninstall(keep_files=False)
+    report = "Uninstalled.\n" + "\n".join(f"· {s}" for s in result.get("steps", []))
+    print(report, flush=True)
+    stage("uninstall", report.replace("\n", " | ")[:400])
+    if no_console_output() and not os.environ.get("ZYOON_SILENT_DIALOGS"):
+        _msgbox(report, "Zyoon Optimizer — uninstall", 0x40)
+    return 0
 
 
 def run_diag() -> int:
@@ -802,7 +938,15 @@ def main():
     parser.add_argument("--no-tray", action="store_true")
     parser.add_argument("--elevated", action="store_true")
     parser.add_argument("--selftest", action="store_true", help="verify the bundle and exit")
+    parser.add_argument("--ui-selftest", dest="ui_selftest", action="store_true",
+                        help="build every window/screen once and exit")
     parser.add_argument("--diag", action="store_true", help="write a connection report and exit")
+    parser.add_argument("--web", action="store_true", help="use the old browser window instead of the desktop UI")
+    parser.add_argument("--install", action="store_true", help="install Zyoon into this user profile and exit")
+    parser.add_argument("--uninstall", action="store_true", help="remove Zyoon from this user profile and exit")
+    parser.add_argument("--no-elevate", dest="no_elevate", action="store_true")
+    parser.add_argument("--register-autostart", dest="register_autostart", action="store_true")
+    parser.add_argument("--remove-autostart", dest="remove_autostart", action="store_true")
     args, _unknown = parser.parse_known_args()   # never die on a stray argument
     config.PORT = args.port
 
@@ -812,8 +956,37 @@ def main():
     if args.selftest:
         return sys.exit(run_selftest())
 
+    if getattr(args, "ui_selftest", False):
+        return sys.exit(run_ui_selftest())
+
     if args.diag:
         return sys.exit(run_diag())
+
+    if getattr(args, "register_autostart", False):
+        from zyoon import autostart
+
+        res = autostart.install()
+        STORE.patch_settings({"autostart": bool(res.get("ok"))})
+        print(f"auto-start: {res}", flush=True)
+        return sys.exit(0 if res.get("ok") else 1)
+
+    if getattr(args, "remove_autostart", False):
+        from zyoon import autostart
+
+        autostart.remove()
+        STORE.patch_settings({"autostart": False})
+        print("auto-start removed", flush=True)
+        return sys.exit(0)
+
+    if getattr(args, "install", False):
+        return sys.exit(run_install())
+
+    if getattr(args, "uninstall", False):
+        return sys.exit(run_uninstall())
+
+    # ── the normal path: the real desktop window (no browser) ─────────────
+    if not args.web:
+        return run_desktop(args)
 
     # something already on the port?
     if port_in_use(args.port):

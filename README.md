@@ -19,33 +19,48 @@ network tweaks, 30 one-click Windows fixes — aur har cheez revertible.
 
 ---
 
-## 0. Ready-made EXE (no Python needed)
+## 0. Install (Windows 10/11, no Python needed)
 
-**Download:** [`Zyoon.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v3.0.4/Zyoon.exe)
-· [`Zyoon-debug.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v3.0.4/Zyoon-debug.exe) (console build for troubleshooting)
-· [release page](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/tag/v3.0.4)
-(built automatically on a Windows runner by `.github/workflows/build-exe.yml`)
+Zyoon 4 is a **real desktop window** (tkinter) — it does not open Chrome or Edge.
 
-1. `Zyoon.exe` download karein, kisi bhi folder mein rakhein.
-2. Double-click → UAC par **Yes** (unsigned build hai, is liye SmartScreen aaye to
-   "More info → Run anyway").
-3. **Automation → Silent Windows auto-start** ON kar dein. Bas.
+| Download | Use it for |
+|---|---|
+| **`Zyoon-Setup.exe`** | Recommended. Standard installer: folder, Desktop shortcut, optional start-with-Windows, uninstaller in *Apps & features*. |
+| `Zyoon.exe` | Portable single file. Inside the app: **Install → Install on this PC**. |
+| `Zyoon-4.0.0-folder.zip` | Portable folder, if antivirus blocks the single exe. |
+| `Check-Zyoon.bat` | Diagnostic report: put it next to the exe and double-click. |
 
-Khud build karna ho to `Build EXE.bat` chalayein (Python + `pip install pyinstaller` chahiye).
+[Latest release](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/latest) ·
+[`Zyoon-Setup.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v4.0.0/Zyoon-Setup.exe) ·
+[`Zyoon.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v4.0.0/Zyoon.exe)
 
-**Agar exe kuch na kare / window na khule** — ab version 3.0.4 mein app chup-chaap
-band nahi hoti, magar phir bhi diagnose karna ho to:
+1. `Zyoon-Setup.exe` chalayein → *Next* → *Install* (per-user install, admin ki zaroorat nahi).
+2. Desktop ya Start Menu se **Zyoon Optimizer** kholein — window foran khulti hai.
+3. App ke andar **Overview → Start with Windows** ON kar dein (silent task, koi UAC popup nahi).
+
+`Zyoon.exe` (portable) mein: **Install → Install on this PC** → Desktop shortcut + Apps entry ban jati hai.
+
+### App ke andar kya hai
+
+| Panel | Kya milta hai |
+|---|---|
+| Overview | Live CPU / RAM / temperature / disk cards, 8 guard switches, quick actions (Boost, Game mode, Flush network, Pause, restore point) |
+| 9 sections | 76 feature cards — har card par *Apply / Revert / Details* (kya badlega aur kyun kaam karta hai) |
+| Games | Detected titles, game mode on/off, launcher scan |
+| Install | Install / Repair shortcuts / Uninstall, aur autostart checkbox |
+| Settings | RAM threshold, thermal limit, intervals, behaviour toggles |
+| Activity log | Har action aur error, streaming, export ke sath |
+
+### Agar kuch ghalat ho
 
 | Step | Kya karein |
 |---|---|
-| 1 | `Zyoon-debug.exe --selftest` chalayein (Command Prompt mein). Har check ka result aata hai aur `RESULT: PASS/FAIL` — wahi line humein bhej dein. |
-| 1b | Agar window mein **HTTP ERROR** aaye: `Zyoon-debug.exe --diag` chalayein — port, listener, HTTP status, proxy aur browser ka poora report deta hai (`diag.txt` bhi banata hai). |
-| 2 | Logs dekhein: `%LOCALAPPDATA%\Zyoon\logs\` → `startup.log` (har step ka breadcrumb), `crash.log`, `selftest.txt` |
-| 3 | Window na khule to `Zyoon.exe --no-browser` ke baad khud browser mein `http://127.0.0.1:8090` kholein |
-| 4 | Port busy ho to `Zyoon.exe --port 8091` use karein |
-| 5 | UAC par **No** dabaya ho to app limited mode mein chalti hai (kuch tweaks band rehte hain) — dobara **Yes** ke sath chalayein |
-
----
+| 1 | `Zyoon-debug.exe --ui-selftest` — har screen bana kar batata hai kaun si fail hui |
+| 2 | `Zyoon-debug.exe --selftest` — backend + API report (`RESULT: PASS/FAIL`) |
+| 3 | `Zyoon-debug.exe --diag` — ports, listener, HTTP, proxy, UI paths (`diag.txt`) |
+| 4 | Logs: `%LOCALAPPDATA%\Zyoon\logs\` → `startup.log`, `crash.log`, `selftest.txt`, `ui-selftest.txt` |
+| 5 | Purani copy band karein: Task Manager → `Zyoon.exe` → End task (tray icon se bhi *Exit*) |
+| 6 | Browser UI chahiye (optional): `Zyoon.exe --web --no-browser` → `http://127.0.0.1:8090` |
 
 ## 1. Quick start from source (2 minutes)
 
