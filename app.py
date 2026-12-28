@@ -800,10 +800,30 @@ def run_ui_selftest() -> int:
 
 def run_install() -> int:
     """`Zyoon.exe --install` — copy into the user profile, shortcuts, Apps entry."""
+    import threading
+
     from zyoon import installer
 
-    result = installer.install(desktop=True, start_menu=True,
-                               autostart=bool(STORE.settings.get("autostart")))
+    holder: dict = {}
+
+    def work() -> None:
+        holder["result"] = installer.install(
+            desktop=True, start_menu=True, autostart=bool(STORE.settings.get("autostart")))
+
+    worker = threading.Thread(target=work, name="zyoon-install", daemon=True)
+    worker.start()
+    worker.join(150)
+    if worker.is_alive():
+        done = [e.get("msg", "") for e in logbus.tail(40) if e.get("cat") == "install"]
+        report = "install timed out after 150s\n" + "\n".join(f"· {m}" for m in done)
+        print(report, flush=True)
+        stage("install-timeout", report.replace("\n", " | ")[:400])
+        if no_console_output() and not os.environ.get("ZYOON_SILENT_DIALOGS"):
+            _msgbox(report, "Zyoon Optimizer — install", 0x10)
+        return 1
+
+    result = holder.get("result", {"ok": False, "error": "install did not return a result",
+                                   "steps": []})
     lines = [f"Installed: {'yes' if result.get('ok') else 'no'}",
              f"Folder: {result.get('root', installer.install_root())}"]
     lines += [f"· {step}" for step in result.get("steps", [])]

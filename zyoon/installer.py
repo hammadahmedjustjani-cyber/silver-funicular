@@ -95,6 +95,7 @@ def _make_shortcut(link: str, target: str, icon: str | None = None,
         os.makedirs(os.path.dirname(link), exist_ok=True)
         res = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                              capture_output=True, text=True, timeout=45,
+                             stdin=subprocess.DEVNULL,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return res.returncode == 0 and os.path.isfile(link)
     except Exception:  # noqa: BLE001
@@ -165,6 +166,21 @@ def remove_uninstall_entry() -> bool:
 
 
 # ── install / uninstall ─────────────────────────────────────────────────────
+def _say(steps: list[str], msg: str) -> None:
+    """Records a step, prints it at once and mirrors it to the activity log."""
+    steps.append(msg)
+    try:
+        print(f"· {msg}", flush=True)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from . import logbus
+
+        logbus.info(msg, "install")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def install(source: str | None = None, desktop: bool = True, start_menu: bool = True,
             autostart: bool = False) -> dict:
     """Copies the app into the user profile and wires up the shortcuts."""
@@ -180,9 +196,9 @@ def install(source: str | None = None, desktop: bool = True, start_menu: bool = 
         target = installed_exe()
         if os.path.normcase(os.path.abspath(source)) != os.path.normcase(os.path.abspath(target)):
             shutil.copy2(source, target)
-            steps.append(f"copied the program to {target}")
+            _say(steps, f"copied the program to {target}")
         else:
-            steps.append("already running from the install folder")
+            _say(steps, "already running from the install folder")
     except OSError as exc:
         return {"ok": False, "error": f"could not copy the program: {exc}", "steps": steps}
 
@@ -193,18 +209,20 @@ def install(source: str | None = None, desktop: bool = True, start_menu: bool = 
         for link in wanted:
             if _make_shortcut(link, installed_exe()):
                 links.append(link)
-                steps.append(f"shortcut {os.path.basename(link)} → {os.path.dirname(link)}")
+                _say(steps, f"shortcut {os.path.basename(link)} → {os.path.dirname(link)}")
+            else:
+                _say(steps, f"shortcut failed: {link}")
     if write_uninstall_entry():
-        steps.append("registered in Apps & features (uninstall)")
+        _say(steps, "registered in Apps & features (uninstall)")
     if autostart:
         try:
             from . import autostart as autostart_mod
 
             res = autostart_mod.install()
-            steps.append("silent auto-start task registered" if res.get("ok")
-                         else f"auto-start failed: {res.get('error', 'unknown')}")
+            _say(steps, "silent auto-start task registered" if res.get("ok")
+                 else f"auto-start failed: {res.get('error', 'unknown')}")
         except Exception as exc:  # noqa: BLE001
-            steps.append(f"auto-start failed: {exc}")
+            _say(steps, f"auto-start failed: {exc}")
 
     logbus.ok(f"Installed to {root}", "install")
     return {"ok": True, "path": installed_exe(), "root": root, "shortcuts": links,
