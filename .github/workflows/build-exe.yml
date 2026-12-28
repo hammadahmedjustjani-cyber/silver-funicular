@@ -293,6 +293,52 @@ jobs:
           }
           Write-Output "::notice title=exe-gui::Zyoon.exe came up: $detail"
 
+      - name: Prove install and uninstall work on a real Windows profile
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          # --install must copy the program, create the shortcuts and register the
+          # uninstall entry; --uninstall must take all of it away again.
+          $programs = Join-Path $env:LOCALAPPDATA "Programs\Zyoon"
+          $exe      = Join-Path $programs "Zyoon.exe"
+          $desktop  = Join-Path ([Environment]::GetFolderPath("Desktop")) "Zyoon Optimizer.lnk"
+          $regPath  = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Zyoon"
+
+          $installOut = (& "dist\Zyoon-debug.exe" --install 2>&1 | Out-String)
+          Write-Output $installOut
+          $flat = (($installOut -split "`r?`n") | Where-Object { $_.Trim() -ne "" }) -join " | "
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) {
+            Write-Output "::error title=install::install did not produce $exe :: $flat"
+            exit 1
+          }
+          $checks = @{
+            exe       = (Test-Path $exe)
+            desktop   = (Test-Path $desktop)
+            registry  = (Test-Path $regPath)
+            uninstall = ((Get-ItemProperty $regPath -ErrorAction SilentlyContinue).UninstallString -like "*--uninstall*")
+            appdata   = (Test-Path (Join-Path $env:LOCALAPPDATA "Zyoon\logs\startup.log"))
+          }
+          Write-Output "::notice title=install-check::$($checks.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Join-String -Separator ' · ')"
+          foreach ($k in $checks.Keys) {
+            if (-not $checks[$k] -and $k -ne "appdata") {
+              Write-Output "::error title=install-check::missing $k"
+              exit 1
+            }
+          }
+
+          $uninstallOut = (& "dist\Zyoon-debug.exe" --uninstall 2>&1 | Out-String)
+          Write-Output $uninstallOut
+          Start-Sleep -Seconds 4
+          if (Test-Path $desktop) {
+            Write-Output "::error title=uninstall::desktop shortcut still there"
+            exit 1
+          }
+          if (Test-Path $regPath) {
+            Write-Output "::error title=uninstall::Apps entry still there"
+            exit 1
+          }
+          Write-Output "::notice title=install-uninstall-passed::install and uninstall both worked"
+
       - name: Make the portable zip and the Windows installer
         shell: pwsh
         timeout-minutes: 15
