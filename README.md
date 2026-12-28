@@ -21,6 +21,10 @@ network tweaks, 30 one-click Windows fixes — aur har cheez revertible.
 
 ## 0. Install (Windows 10/11, no Python needed)
 
+![Zyoon Optimizer desktop window](docs/ui-preview.png)
+
+_The real window, rendered by the Windows build in CI — native Tk, no browser._
+
 Zyoon 4 is a **real desktop window** (tkinter) — it does not open Chrome or Edge.
 
 | Download | Use it for |

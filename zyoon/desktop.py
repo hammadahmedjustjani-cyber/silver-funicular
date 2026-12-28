@@ -226,7 +226,7 @@ class ZyoonDesktop(tk.Tk):
         side.pack_propagate(False)
         self.sidebar = side
 
-        brand = tk.Frame(side, bg=T["panel"], height=84)
+        brand = tk.Frame(side, bg=T["panel"], height=78)
         brand.pack(fill="x")
         brand.pack_propagate(False)
         mark = tk.Canvas(brand, width=44, height=44, bg=T["panel"], highlightthickness=0)
@@ -254,7 +254,7 @@ class ZyoonDesktop(tk.Tk):
                             width=3, anchor="w")
             numl.pack(side="left", padx=(8, 0))
             text = tk.Label(row, text=title, font=F_BODY, fg=T["dim"], bg=T["panel"], anchor="w")
-            text.pack(side="left", padx=(2, 8), pady=5)
+            text.pack(side="left", padx=(2, 8), pady=3)
             widgets = (row, accent, numl, text)
             for widget in widgets:
                 widget.bind("<Button-1>", lambda e, s=sid: self.show(s))
@@ -263,9 +263,10 @@ class ZyoonDesktop(tk.Tk):
             self._nav_items[sid] = {"row": row, "accent": accent, "num": numl, "text": text}
 
         foot = tk.Frame(side, bg=T["panel"])
-        foot.pack(fill="x", pady=(6, 12))
-        self.w.divider(foot, pad=(14, 10))
-        self.mode_label = self.w.label(foot, "starting…", font=F_TINY, fg=T["faint"])
+        foot.pack(fill="x", pady=(2, 8))
+        self.w.divider(foot, pad=(14, 6))
+        self.mode_label = self.w.label(foot, f"v{config.VERSION} · window mode",
+                                       font=F_TINY, fg=T["faint"])
         self.mode_label.pack(fill="x", padx=18)
         install_label = self.w.label(foot, "Install on this PC", font=(FONT, 9, "underline"),
                                      fg=T["accent"])
