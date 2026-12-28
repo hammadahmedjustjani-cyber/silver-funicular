@@ -27,6 +27,7 @@ MF_STRING, MF_SEPARATOR, MF_GRAYED, MF_CHECKED = 0x0, 0x800, 0x1, 0x8
 TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_NONOTIFY = 0x100, 0x2, 0x80
 
 ID_BOOST, ID_GAME, ID_FLUSH, ID_INFO, ID_PAUSE, ID_OPEN, ID_LOGS, ID_EXIT = range(2001, 2009)
+ID_UNLIMITED = 2009
 
 
 class GUID(ctypes.Structure):
@@ -257,6 +258,9 @@ class Tray:
         user32.AppendMenuW(menu, MF_STRING, ID_BOOST, "Boost now")
         user32.AppendMenuW(menu, MF_STRING | (MF_CHECKED if game_mode else 0), ID_GAME,
                            "Game mode")
+        unlimited = bool(STORE.settings.get("unlimited_boost"))
+        user32.AppendMenuW(menu, MF_STRING | (MF_CHECKED if unlimited else 0), ID_UNLIMITED,
+                           "Unlimited Boost · 24/7" if unlimited else "Activate Unlimited Boost")
         user32.AppendMenuW(menu, MF_STRING, ID_FLUSH, "Flush network")
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         info = self._metrics_line()
@@ -283,6 +287,8 @@ class Tray:
             self._fire("boost")
         elif cmd == ID_GAME:
             self._fire("game_mode")
+        elif cmd == ID_UNLIMITED:
+            self._fire("unlimited_boost")
         elif cmd == ID_FLUSH:
             self._fire("flush_network")
         elif cmd == ID_PAUSE:

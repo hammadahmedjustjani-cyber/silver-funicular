@@ -38,6 +38,10 @@ class Monitor:
         self.paused_services: list[dict] = []
         self.started = time.time()
         self.last_ram_sweep = 0.0
+        self.unlimited_since = 0.0
+        self._unl_prio = 0.0
+        self._unl_sweep = 0.0
+        self._unl_log = 0.0
         self.last_clean = 0.0
         self.last_eco = 0.0
         self.last_thermal = 0.0
@@ -78,6 +82,8 @@ class Monitor:
             try:
                 self._sample()
                 paused = bool(STORE.settings.get("paused"))
+                if self.unlimited and not paused:
+                    self._unlimited_tick()
                 if not paused:
                     every = max(2, int(STORE.settings.get("ram_interval") or 8))
                     if STORE.settings.get("ram_guard") and time.time() - self.last_ram_sweep >= every:
@@ -392,6 +398,61 @@ class Monitor:
             logbus.info("Services resumed after game exit", "services")
         self.paused_services = []
 
+    # ── unlimited 24/7 booster ──────────────────────────────────────────
+    @property
+    def unlimited(self) -> bool:
+        return bool(STORE.settings.get("unlimited_boost"))
+
+    def set_unlimited(self, on: bool) -> dict:
+        """Arms or disarms the 24/7 booster. There is no timer and no auto-off."""
+        on = bool(on)
+        STORE.patch_settings({"unlimited_boost": on})
+        if on:
+            self.unlimited_since = self.unlimited_since or time.time()
+            winapi.TIMER.lock(0.5)
+            self._unlimited_tick(force=True)
+            logbus.ok("Unlimited Boost armed · timer 0.5 ms, RAM + priority management, 24/7", "boost")
+            self.event("Unlimited Boost ON · runs until you switch it off", "ok")
+        else:
+            self.unlimited_since = 0.0
+            if not STORE.settings.get("timer_lock"):
+                getattr(winapi.TIMER, "restore", lambda: None)()
+            logbus.info("Unlimited Boost off", "boost")
+            self.event("Unlimited Boost off", "info")
+        return {"ok": True, "unlimited": on,
+                "session_s": int(time.time() - self.unlimited_since) if on else 0}
+
+    def _unlimited_tick(self, force: bool = False) -> None:
+        now = time.time()
+        if not self.unlimited_since:
+            self.unlimited_since = now
+        # 1) keep the 0.5 ms timer locked — some games reset it
+        if not winapi.TIMER.active:
+            winapi.TIMER.lock(0.5)
+        # 2) foreground + game process get high CPU and I/O priority
+        if force or now - self._unl_prio >= 5:
+            self._unl_prio = now
+            for pid in filter(None, (winapi.foreground_pid(),
+                                     int((self.game or {}).get("pid") or 0))):
+                winapi.set_process_priority(int(pid), "high")
+                winapi.set_io_priority(int(pid), True)
+        # 3) standby list + working sets, quietly, every 25 s
+        if force or now - self._unl_sweep >= 25:
+            self._unl_sweep = now
+            before = winapi.memory_info()
+            res = winapi.empty_working_set_all()
+            self._purge_standby()
+            after = winapi.memory_info()
+            freed = max(0.0, (after.get("avail_mb", 0) - before.get("avail_mb", 0)))
+            self.freed_mb += freed
+            self.trimmed += int(res.get("trimmed") or 0)
+            self.last_ram_sweep = now
+            STORE.bump("ram_freed_mb", freed)
+            if now - self._unl_log >= 300:  # one line every 5 minutes, not spam
+                self._unl_log = now
+                logbus.ok(f"Unlimited Boost · freed {freed:.0f} MB · timer "
+                          f"{winapi.TIMER.current_ms()} ms · still running", "boost")
+
     # ── boost ───────────────────────────────────────────────────────────
     def boost_now(self) -> dict:
         started = time.time()
@@ -431,6 +492,9 @@ class Monitor:
                 "paused": bool(STORE.settings.get("paused")),
                 "timer_ms": winapi.TIMER.current_ms(),
                 "timer_locked": winapi.TIMER.active,
+                "unlimited": self.unlimited,
+                "unlimited_since": self.unlimited_since,
+                "unlimited_s": int(time.time() - self.unlimited_since) if self.unlimited_since else 0,
                 "uptime": int(time.time() - self.started),
                 "freed_mb": round(self.freed_mb, 1),
                 "trimmed": self.trimmed,

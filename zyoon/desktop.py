@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import os
+import random
 import queue
 import threading
 import time
@@ -33,6 +34,10 @@ T = {
     "violet_tx": "#c4b5fd", "ok_tx": "#86efac", "warn_tx": "#fcd34d", "bad_tx": "#fca5a5",
     "raise": "#1e1e28", "raise2": "#363642", "switch_off": "#23232d",
 }
+T.update({
+    "obsidian": "#08080c", "glass": "#0c0c13", "glass_hi": "#12121a",
+    "edge": "#20202a", "shadow": "#050507", "glow_v": "#2a1d4d", "glow_c": "#0d2b31",
+})
 
 
 def rgb(hex_color: str) -> tuple[int, int, int]:
@@ -110,11 +115,15 @@ ICONS = {
 
 
 def draw_icon(cv: tk.Canvas, name: str, cx: float, cy: float, size: float, color: str,
-              tags=(), width: float = 0) -> list:
-    """Draws one line icon centred on (cx, cy)."""
+              tags=(), width: float = 0, shadow: bool = False) -> list:
+    """Draws one line icon centred on (cx, cy), optionally with a soft shadow."""
+    made: list = []
+    if shadow:
+        made += draw_icon(cv, name, cx, cy + 1.2, size, mix(color, "#000000", 0.72), tags,
+                          width + 0.6)
     ops = ICONS.get(name, ICONS["dot"])
     lw = width or max(1.0, size / 9.0)
-    made = []
+    made = made if shadow else []
     for op in ops:
         kind, data = op[0], op[1]
         if kind == "line":
@@ -210,9 +219,19 @@ class P:
     def text_h(self, s, font="body", width=400) -> float:
         return text_height(s, self.F[font], width)
 
-    def card(self, x, y, w, h, r=16, fill=None, outline=None, tags=()):
-        return rrect(self.c, x, y, x + w, y + h, r, fill or T["card"],
+    def card(self, x, y, w, h, r=16, fill=None, outline=None, tags=(), glow=None):
+        """Carbon-glass card: drop shadow, 1px hairline, inner top highlight."""
+        c = self.c
+        base = fill or T["glass"]
+        rrect(c, x + 1, y + 5, x + w + 1, y + h + 6, r, mix(T["bg"], "#000000", 0.5), "", 0)
+        rrect(c, x - 1, y + 2, x + w - 1, y + h + 3, r, mix(T["bg"], "#000000", 0.28), "", 0)
+        body = rrect(c, x, y, x + w, y + h, r, base,
                      outline if outline is not None else T["line"], 1, tags)
+        c.create_line(x + r, y + 1.4, x + w - r, y + 1.4, fill=mix(base, "#ffffff", 0.08))
+        c.create_line(x + r, y + h - 1.4, x + w - r, y + h - 1.4, fill=mix(base, "#000000", 0.45))
+        if glow:
+            rrect(c, x - 1, y - 1, x + w + 1, y + h + 1, r + 1, "", glow, 1)
+        return body
 
     def hr(self, x, y, w, color=None):
         self.c.create_line(x, y, x + w, y, fill=color or T["line"], width=1)
@@ -256,8 +275,12 @@ class P:
         }
         bg, line, fg, hover = styles.get(kind, styles["default"])
         tag = self.tag("btn")
+        glow_tag = self.tag("glow")
         body = rrect(self.c, x, y, x + w, y + h, 9 if h <= 32 else 11, bg or T["card"], line, 1,
                      tags=(tag,))
+        glow = rrect(self.c, x - 1, y - 1, x + w + 1, y + h + 1, 10 if h <= 32 else 12, "",
+                     mix(fg, T["card"], 0.45), 1, tags=(glow_tag,))
+        self.c.itemconfigure(glow, state="hidden")
         items = [body]
         cx = x + w / 2
         if icon:
@@ -270,13 +293,17 @@ class P:
             items.append(self.c.create_text(cx, y + h / 2, text=label, font=f, anchor="center",
                                             fill=fg, tags=(tag,)))
         if cmd is not None and self.app.alive:
+            def on_enter(_event=None):
+                self.c.itemconfigure(glow, state="normal")
+                self.c.itemconfig(body, fill=hover)
+
+            def on_leave(_event=None):
+                self.c.itemconfigure(glow, state="hidden")
+                self.c.itemconfig(body, fill=bg or T["card"])
+
             self.c.tag_bind(tag, "<Button-1>", lambda e: cmd())
-            self.c.tag_bind(tag, "<Enter>", lambda e: [
-                self.c.itemconfig(i, fill=hover) if self.c.type(i) in ("polygon", "rectangle") else None
-                for i in items])
-            self.c.tag_bind(tag, "<Leave>", lambda e: [
-                self.c.itemconfig(i, fill=bg or T["card"]) if self.c.type(i) in ("polygon", "rectangle")
-                else None for i in items])
+            self.c.tag_bind(tag, "<Enter>", on_enter)
+            self.c.tag_bind(tag, "<Leave>", on_leave)
         return w
 
     def switch(self, x, y, on: bool, cmd, scale=1.0):
@@ -290,9 +317,40 @@ class P:
         knob = self.c.create_oval(kx - knob_r, y + h / 2 - knob_r, kx + knob_r, y + h / 2 + knob_r,
                                   fill="#ffffff" if on else "#8a8a97", outline="", tags=(tag,))
         if cmd is not None and self.app.alive:
-            self.c.tag_bind(tag, "<Button-1>", lambda e: cmd())
+            def flip(_event=None):
+                self._animate_switch(track, knob, x, y, w, h, not on, cmd)
+
+            self.c.tag_bind(tag, "<Button-1>", flip)
             self.c.tag_bind(tag, "<Enter>", lambda e: self.c.configure(cursor="hand2"))
+            self.c.tag_bind(tag, "<Leave>", lambda e: self.c.configure(cursor=""))
         return w, (track, knob)
+
+    def _animate_switch(self, track, knob, x, y, w, h, on, cmd):
+        """Knob glides over ~120 ms; the action fires when it lands."""
+        knob_r = (h - 4) / 2
+        start = x + w - 2 - knob_r if on else x + 2 + knob_r
+        end = x + 2 + knob_r if on else x + w - 2 - knob_r
+        steps = 6
+
+        def frame(i=0):
+            if not self.app.alive:
+                return
+            t = i / steps
+            eased = 1 - (1 - t) ** 3
+            kx = start + (end - start) * eased
+            try:
+                self.c.coords(knob, kx - knob_r, y + h / 2 - knob_r, kx + knob_r,
+                              y + h / 2 + knob_r)
+                self.c.itemconfig(track, fill=mix(T["switch_off"], T["accent"], eased) if on
+                                  else mix(T["accent"], T["switch_off"], eased))
+            except Exception:  # noqa: BLE001
+                return
+            if i < steps:
+                self.app.after(20, lambda: frame(i + 1))
+            elif cmd is not None:
+                cmd()
+
+        frame()
 
     def gauge(self, cx, cy, r, pct, color, label):
         self.c.create_oval(cx - r, cy - r, cx + r, cy + r, outline=mix("#ffffff", T["bg"], 0.93),
@@ -564,7 +622,7 @@ class ZyoonDesktop(tk.Tk):
 
         c.create_line(18, height - 46, 48, height - 46, fill=T["line"])
         draw_icon(c, "power", 33, height - 26, 17, T["dim"], tags=("rail_power",))
-        c.tag_bind("rail_power", "<Button-1>", lambda e: self.on_close())
+        c.tag_bind("rail_power", "<Button-1>", lambda e: self.on_close(force=True))
         c.tag_bind("rail_power", "<Enter>", lambda e: self._rail_enter("__exit", "Exit Zyoon",
                                                                       height - 46))
 
@@ -602,12 +660,21 @@ class ZyoonDesktop(tk.Tk):
         c.create_text(34, 28, text=label, anchor="w", font=self.F["small"], fill=T["txt2"])
 
         pill_x = 34 + self.F["small"].measure(label) + 14
+        pill_w = 0
         if mode:
             self._pill_at(c, pill_x, 28, "game mode", "violet")
         elif config.is_admin():
-            self._pill_at(c, pill_x, 28, "live · admin", "ok")
+            pill_w = self._pill_at(c, pill_x, 28, "live · admin", "ok")
         else:
-            self._pill_at(c, pill_x, 28, "not elevated", "warn")
+            pill_w = self._pill_at(c, pill_x, 28, "not elevated", "warn")
+        if self._ui().get("unlimited_boost"):
+            self._pill_at(c, pill_x + pill_w + 8, 28, "unlimited · 24/7", "violet")
+        if self._job_title:
+            phase = (time.time() * 1.6) % 1.0
+            bar_w = max(120.0, w * 0.22)
+            bx = (w + bar_w) * phase - bar_w
+            c.create_rectangle(max(0.0, bx), 54, min(w, bx + bar_w), 56, fill=T["accent"],
+                               outline="")
 
         # search box
         sw = min(430, max(220, int(w * 0.34)))
@@ -722,14 +789,24 @@ class ZyoonDesktop(tk.Tk):
             self.insights = self._insights()
             width = max(760, self.cv.winfo_width() or (self.winfo_width() - 90))
             self.cv.delete("all")
+            first_item = set(self.cv.find_all())
             p = P(self, self.cv, width)
             inner = min(1180, width - 48)
             p.x = (width - inner) / 2
             p.y = 22
             p.w = inner
             self._live_metrics = {}
+            self._sphere = None
             self._render_view(p)
+            for item in set(self.cv.find_all()) - first_item:
+                self.cv.addtag_withtag("content", item)
+            self._paint_backdrop(p, width, p.y + 70)
             self.cv.configure(scrollregion=(0, 0, width, p.y + 70))
+            self._animate_rise()
+            self._sphere_gen = getattr(self, "_sphere_gen", 0) + 1
+            if self._sphere and self.view == "overview":
+                gen = self._sphere_gen
+                self.after(150, lambda: self._sphere_tick(gen))
             try:
                 self.cv.yview_moveto(pos)
             except Exception:  # noqa: BLE001
@@ -770,6 +847,144 @@ class ZyoonDesktop(tk.Tk):
             return self._v_section(p, sec)
         return self._v_dashboard(p)
 
+    # ── backdrop: obsidian depth + film grain ───────────────────────────
+    def _paint_backdrop(self, p: P, width: float, height: float):
+        c = p.c
+        c.create_rectangle(0, 0, width, height, fill=T["bg"], outline="", tags=("backdrop",))
+        for i in range(16, 0, -1):  # violet ambient light, top-right
+            r = i * 74
+            c.create_oval(width - 300 - r, -150 - r, width - 300 + r, -150 + r,
+                          fill=mix(T["bg"], T["accent"], 0.005 + 0.055 * (1 - i / 16) ** 2),
+                          outline="", tags=("backdrop",))
+        for i in range(11, 0, -1):  # cyan ambient light, mid-left
+            r = i * 66
+            c.create_oval(150 - r, 560 - r, 150 + r, 560 + r,
+                          fill=mix(T["bg"], T["accent2"], 0.003 + 0.03 * (1 - i / 11) ** 2),
+                          outline="", tags=("backdrop",))
+        rnd = random.Random(20261228)
+        span = int(min(height, 3200))
+        count = min(880, max(260, int(width * span / 3600)))
+        for _ in range(count):
+            gx, gy = rnd.randrange(0, int(width)), rnd.randrange(0, max(2, span))
+            tone = rnd.random()
+            col = mix(T["bg"], "#ffffff", 0.05) if tone > 0.42 else mix(T["bg"], "#000000", 0.4)
+            c.create_rectangle(gx, gy, gx + 1, gy + 1, fill=col, outline="", tags=("backdrop",))
+        c.tag_lower("backdrop")
+
+    def _animate_rise(self):
+        """80 ms rise-in: content slides up while the shell stays put."""
+        if not self.alive:
+            return
+        try:
+            self.cv.move("content", 0, 12)
+        except tk.TclError:
+            return
+
+        def step(i=0):
+            if not self.alive or i >= 6:
+                return
+            try:
+                self.cv.move("content", 0, -2)
+            except tk.TclError:
+                return
+            self.after(16, lambda: step(i + 1))
+
+        step()
+
+    # ── 3D dotted sphere + equalizer ────────────────────────────────────
+    def _build_sphere(self, p: P, cx: float, cy: float, radius: float) -> dict:
+        c = p.c
+        dots = []
+        rings = 22
+        for i in range(rings):
+            lat = -math.pi / 2 + math.pi * (i + 0.5) / rings
+            y = math.sin(lat)
+            r = math.cos(lat)
+            count = max(4, int(round(7 * r)) + 3)
+            for j in range(count):
+                lon = 2 * math.pi * j / count + (i % 2) * 0.5
+                dots.append((r * math.cos(lon), y, r * math.sin(lon),
+                             c.create_oval(0, 0, 0, 0, fill=T["accent"], outline="")))
+        eq = [c.create_line(0, 0, 0, 0, fill=T["accent"], width=2, state="hidden")
+              for _ in range(30)]
+        badges = []
+        for i, label in enumerate(("CPU", "RAM", "GPU", "PING")):
+            badges.append({
+                "oval": c.create_oval(0, 0, 0, 0, fill=T["glass_hi"], outline=T["edge"]),
+                "text": c.create_text(0, 0, text=label, font=p.F["tiny"], fill=T["mut"]),
+                "phase": i * math.pi / 2, "label": label,
+            })
+        core = c.create_oval(cx - radius * .36, cy - radius * .36, cx + radius * .36,
+                             cy + radius * .36, fill=mix(T["accent"], T["card"], 0.22),
+                             outline=mix(T["violet_tx"], T["card"], 0.4))
+        return {"dots": dots, "eq": eq, "badges": badges, "core": core,
+                "cx": cx, "cy": cy, "r": radius, "a": 0.0, "frame": 0}
+
+    def _sphere_tick(self, gen: int):
+        sp = getattr(self, "_sphere", None)
+        if not self.alive or not sp or gen != getattr(self, "_sphere_gen", 0):
+            return
+        c = self.cv
+        sp["a"] += 0.042  # 1.5x speed
+        sp["frame"] += 1
+        frame = sp["frame"]
+        ca, sa = math.cos(sp["a"]), math.sin(sp["a"])
+        tilt = 0.44
+        ct, st = math.cos(tilt), math.sin(tilt)
+        R, cx, cy = sp["r"], sp["cx"], sp["cy"]
+        recolor = frame % 2 == 0
+        try:
+            for x, y, z, item in sp["dots"]:
+                rx = x * ca - z * sa
+                rz = x * sa + z * ca
+                ry = y * ct - rz * st
+                rz2 = y * st + rz * ct
+                persp = 1.0 / (1.45 + rz2 * 0.45)
+                px, py = cx + rx * R * persp * 1.9, cy + ry * R * persp * 1.9
+                size = max(0.8, 2.0 * persp * 1.15)
+                c.coords(item, px - size, py - size, px + size, py + size)
+                if recolor:
+                    depth = (rz2 + 1) / 2
+                    c.itemconfigure(item, fill=mix(mix(T["bg"], T["accent"], 0.18),
+                                                   lighten(T["accent"], .45), depth))
+            boosting = bool(self._ui().get("unlimited_boost")) or bool(self._job_title)
+            now = time.time()
+            rays = sp["eq"]
+            for i, item in enumerate(rays):
+                if not boosting:
+                    c.itemconfigure(item, state="hidden")
+                    continue
+                ang = i * (2 * math.pi / len(rays))
+                inner = R + 16
+                height = 5 + 17 * abs(math.sin(now * 2.4 + i * 0.55))
+                x1, y1 = cx + math.cos(ang) * inner, cy + math.sin(ang) * inner
+                x2, y2 = cx + math.cos(ang) * (inner + height), cy + math.sin(ang) * (inner + height)
+                c.coords(item, x1, y1, x2, y2)
+                if frame % 3 == 0:
+                    c.itemconfigure(item, state="normal",
+                                    fill=mix(T["accent"], T["accent2"], (i % 10) / 10))
+            if frame % 3 == 0:
+                snap = self.snap or {}
+                values = {"CPU": f"{float(snap.get('cpu') or 0):.0f}%",
+                          "RAM": f"{float((snap.get('ram') or {}).get('pct') or 0):.0f}%",
+                          "GPU": f"{float((snap.get('gpu') or {}).get('util') or 0):.0f}%",
+                          "PING": f"{float(snap.get('timer_ms') or 15.6):.1f}ms"}
+                for badge in sp["badges"]:
+                    ang = sp["a"] * 0.55 + badge["phase"]
+                    bx = cx + math.cos(ang) * (R + 46)
+                    by = cy + math.sin(ang) * (R + 46) * 0.86
+                    c.coords(badge["oval"], bx - 25, by - 9, bx + 25, by + 9)
+                    c.coords(badge["text"], bx, by)
+                    c.itemconfigure(badge["text"],
+                                    text=f"{badge['label']} {values.get(badge['label'], '')}")
+            if boosting and frame % 4 == 0:
+                c.coords(sp["core"], cx - R * .30, cy - R * .30, cx + R * .30, cy + R * .30)
+            elif not boosting and frame % 4 == 0:
+                c.coords(sp["core"], cx - R * .36, cy - R * .36, cx + R * .36, cy + R * .36)
+        except tk.TclError:
+            return
+        self.after(42, lambda: self._sphere_tick(gen))
+
     # ── shared pieces ───────────────────────────────────────────────────
     def _section_label(self, p: P, text: str):
         p.text(p.x, p.y, text.upper(), "label", T["dim"])
@@ -797,9 +1012,8 @@ class ZyoonDesktop(tk.Tk):
         p.c.create_text(x + 24, y + 12, text=text.upper(), anchor="w", font=font,
                         fill=T["violet_tx"])
 
-    # ── hero ────────────────────────────────────────────────────────────
     def _clip_outside(self, p: P, x, y, w, h):
-        """Paints the page background around a card so overdraw (glow) is clipped."""
+        """Paints page background around a card so the halo overdraw is clipped."""
         c = p.c
         cw = max(p.w + 2 * p.x, self.cv.winfo_width(), 800)
         c.create_rectangle(0, 0, cw, y, fill=T["bg"], outline="")
@@ -807,41 +1021,36 @@ class ZyoonDesktop(tk.Tk):
         c.create_rectangle(0, y, x, y + h, fill=T["bg"], outline="")
         c.create_rectangle(x + w, y, cw + 40, y + h, fill=T["bg"], outline="")
 
+    # ── hero: 3D dotted sphere + unlimited booster ──────────────────────
     def _hero(self, p: P, x, y, w, h):
-        p.card(x, y, w, h, 20, T["card"], T["line"])
-        if w > 800:  # the orb needs room; below that the copy takes the card
-            ocx, ocy = x + w - 150, y + h / 2
-            for i in range(30, 0, -1):
-                r = i * 9.0
-                col = mix(T["card"], T["accent"], 0.005 + 0.10 * (1 - i / 30) ** 2)
-                p.c.create_oval(ocx - r, ocy - r, ocx + r, ocy + r, outline="", fill=col)
-            for r, col in ((122, mix("#ffffff", T["card"], .93)),
-                           (98, mix(T["accent"], T["card"], .78)),
-                           (74, mix(T["accent2"], T["card"], .88))):
-                p.c.create_oval(ocx - r, ocy - r, ocx + r, ocy + r, outline=col, width=1)
-            for i in range(26, 0, -1):  # glowing core
-                r = i * 2.2
-                col = mix("#c4b5fd", "#3b1470", i / 26)
-                p.c.create_oval(ocx - r, ocy - r, ocx + r, ocy + r, outline="", fill=col)
-            p.c.create_oval(ocx - 62, ocy - 62, ocx + 62, ocy + 62,
-                            outline=mix(T["violet_tx"], T["card"], .55), dash=(2, 5))
-            draw_icon(p.c, "bolt", ocx, ocy, 40, "#ffffff", width=3)
-            for dx, dy, icon in ((0, -116, "cpu"), (116, 0, "gpu"), (0, 116, "temp"), (-116, 0, "disk")):
-                rrect(p.c, ocx + dx - 13, ocy + dy - 13, ocx + dx + 13, ocy + dy + 13, 8,
-                      T["hi"], T["line2"], 1)
-                draw_icon(p.c, icon, ocx + dx, ocy + dy, 12, T["mut"])
+        p.card(x, y, w, h, 20, T["card"], T["line"], glow=mix(T["accent"], T["bg"], 0.6))
+        if w > 820:  # the sphere needs room; below that the copy owns the card
+            ocx, ocy, radius = x + w - 158, y + 124, 86
+            for i in range(24, 0, -1):  # inner halo
+                r = i * 7.4
+                p.c.create_oval(ocx - r, ocy - r, ocx + r, ocy + r, outline="",
+                                fill=mix(T["card"], T["accent"], 0.008 + 0.10 * (1 - i / 24) ** 2))
+            for r, colour in ((radius + 44, mix(T["accent"], T["card"], .82)),
+                              (radius + 28, mix(T["accent2"], T["card"], .90))):
+                p.c.create_oval(ocx - r, ocy - r, ocx + r, ocy + r, outline=colour, width=1)
+            self._sphere = self._build_sphere(p, ocx, ocy, radius)
             self._clip_outside(p, x, y, w, h)
+            p.c.create_oval(ocx - radius - 7, ocy - radius - 7, ocx + radius + 7,
+                            ocy + radius + 7, outline=mix(T["violet_tx"], T["card"], .62),
+                            dash=(2, 6))
+            draw_icon(p.c, "bolt", ocx, ocy, 24, "#ffffff", width=2.4, shadow=True)
+            self._unlimited_button(p, ocx - 128, y + h - 60, 256, 40)
 
         px = x + 28
         self._eyebrow(p, px, y + 24, "One-click engine", "sparkles")
         p.text(px, y + 58, "Let Zyoon take care of everything.", "hero", T["txt"],
-               width=min(440, w * 0.62))
+               width=min(440, w * 0.60))
         p.text(px, y + 108,
                "RAM, thermals, background apps, GPU scheduling and network — all watched 24/7 "
                "from the tray. Games get the machine automatically; everything else steps aside.",
                "small", T["mut"], width=min(430, w * 0.55))
 
-        by = y + h - 96
+        by = y + h - 122
         bx = px
         bx += p.button(bx, by, "Boost now", self.action_boost, "primary", h=40,
                        font="btn_lg", icon="bolt") + 10
@@ -850,15 +1059,50 @@ class ZyoonDesktop(tk.Tk):
         p.button(bx, by, "Automation", lambda: self.show("daemon"), "ghost", h=40,
                  font="btn_lg", icon="rocket")
 
-        ty = y + h - 34
+        ty = y + h - 42
         tx = px
         for icon, label in (("shield", "Restore point first"),
                             ("history", "Every tweak revertible"),
                             ("eye", "Full action log")):
-            draw_icon(p.c, icon, tx + 6, ty + 7, 13, T["mut"])
+            draw_icon(p.c, icon, tx + 6, ty + 7, 13, T["mut"], shadow=True)
             p.c.create_text(tx + 18, ty + 7, text=label, anchor="w", font=p.F["tiny"],
                             fill=T["dim"])
             tx += 18 + p.F["tiny"].measure(label) + 18
+
+    def _unlimited_button(self, p: P, x, y, w, h):
+        """The 24/7 booster switch — glowing when armed, never times out."""
+        active = bool(self._ui().get("unlimited_boost"))
+        c = p.c
+        if active:
+            fill = mix(T["ok"], T["card"], .80)
+            edge = mix(T["ok"], T["card"], .52)
+            fg = "#eafff5"
+            text = "UNLIMITED BOOST ACTIVE  •  24/7"
+            glow = mix(T["ok"], T["card"], .62)
+        else:
+            fill = mix(T["accent"], "#0b0716", 0.12)
+            edge = lighten(T["accent"], .28)
+            fg = "#ffffff"
+            text = "ACTIVATE UNLIMITED BOOST"
+            glow = mix(T["accent"], T["card"], .5)
+        tag = p.tag("unl")
+        rrect(c, x - 2, y - 2, x + w + 2, y + h + 2, 13, "", glow, 1, tags=(tag,))
+        body = rrect(c, x, y, x + w, y + h, 12, fill, edge, 1, tags=(tag,))
+        c.create_line(x + 20, y + 2, x + w - 20, y + 2, fill=lighten(fill, .30), tags=(tag,))
+        if active:
+            c.create_oval(x + 15, y + h / 2 - 3.5, x + 22, y + h / 2 + 3.5, fill="#ffffff",
+                          outline="", tags=(tag,))
+            icon_x = x + 36
+        else:
+            icon_x = x + 26
+        draw_icon(c, "bolt", icon_x, y + h / 2, 13, fg, tags=(tag,), shadow=True)
+        c.create_text(icon_x + 12, y + h / 2, text=text, anchor="w", font=p.F["btn"], fill=fg,
+                      tags=(tag,))
+        if p.app.alive:
+            c.tag_bind(tag, "<Button-1>", lambda e: self.toggle_unlimited())
+            c.tag_bind(tag, "<Enter>", lambda e: c.itemconfigure(body,
+                                                                fill=lighten(fill, .08)))
+            c.tag_bind(tag, "<Leave>", lambda e: c.itemconfigure(body, fill=fill))
 
     # ── metric cards ────────────────────────────────────────────────────
     def _metric_card(self, p: P, x, y, w, h, key, label, color, unit, foot, value, pct):
@@ -917,6 +1161,8 @@ class ZyoonDesktop(tk.Tk):
         m = self.snap or {}
         game = m.get("game") or {}
         rows = [
+            ("Unlimited boost", "ACTIVE · 24/7 · no auto-off" if self._ui().get("unlimited_boost")
+             else "Off", bool(self._ui().get("unlimited_boost"))),
             ("Game mode", (game.get("label") or game.get("exe") or "On") if m.get("game_mode") else "Standby",
              bool(m.get("game_mode"))),
             ("RAM guard", f"Armed · trims above {s.get('ram_threshold', 90)}%" if s.get("ram_guard") else "Off",
@@ -1133,8 +1379,8 @@ class ZyoonDesktop(tk.Tk):
         gpu = m.get("gpu") or {}
         x, w = p.x, p.w
 
-        self._hero(p, x, p.y, w, 272)
-        p.y += 272 + 14
+        self._hero(p, x, p.y, w, 320)
+        p.y += 320 + 14
 
         gap = 12
         cw = (w - 3 * gap) / 4
@@ -1325,7 +1571,8 @@ class ZyoonDesktop(tk.Tk):
         p.y = y0 + max(h, h2) + 18
 
         self._section_label(p, "Behaviour")
-        behaviour = [("start_minimized", "Start minimised to tray"),
+        behaviour = [("unlimited_boost", "Unlimited Boost · 24/7, never times out"),
+                     ("start_minimized", "Start minimised to tray"),
                      ("close_to_tray", "Closing the window keeps guards running"),
                      ("timer_lock", "Lock the 0.5 ms system timer while running"),
                      ("game_auto_boost", "Boost automatically when a game starts")]
@@ -1438,6 +1685,8 @@ class ZyoonDesktop(tk.Tk):
             self.action_boost()
         elif action == "game_mode":
             self.action_game_mode()
+        elif action == "unlimited_boost":
+            self.toggle_unlimited()
         elif action == "flush":
             self.action_flush()
         elif action == "pause":
@@ -1447,6 +1696,11 @@ class ZyoonDesktop(tk.Tk):
             self.deiconify()
         elif action == "exit":
             self.on_close(force=True)
+
+    def toggle_unlimited(self):
+        """Arms / disarms the 24/7 booster. There is no timer and no auto-off."""
+        want = not bool(self._ui().get("unlimited_boost"))
+        self.run_task("Unlimited Boost", lambda: monitor.MONITOR.set_unlimited(want))
 
     def action_boost(self):
         self.run_task("Boost", lambda: monitor.MONITOR.boost_now())
@@ -1511,6 +1765,8 @@ class ZyoonDesktop(tk.Tk):
         current = bool(self._ui().get(key))
 
         def work():
+            if key == "unlimited_boost":
+                return monitor.MONITOR.set_unlimited(not current)
             store.STORE.patch_settings({key: not current})
             note = ""
             if key == "autostart":
@@ -1677,7 +1933,7 @@ class ZyoonDesktop(tk.Tk):
 
             self._tray = Tray({key: (lambda k=key: self.events.put(("tray", k)))
                                for key in ("open", "boost", "game_mode", "flush_network", "pause",
-                                           "logs", "exit")})
+                                           "logs", "exit", "unlimited_boost")})
             if not self._tray.start():
                 self._tray = None
         except Exception as exc:  # noqa: BLE001
@@ -1715,10 +1971,12 @@ class ZyoonDesktop(tk.Tk):
     def on_close(self, force: bool = False):
         if self._closed:
             return
-        if not force and self.with_tray and self._ui().get("close_to_tray") and self._tray:
+        if not force and self._tray is not None:
             self.withdraw()
             try:
-                self._tray.notify("Zyoon Optimizer", "Still running in the tray — guards are active.")
+                note = ("Unlimited Boost is still running 24/7."
+                        if self._ui().get("unlimited_boost") else "Guards are still active.")
+                self._tray.notify("Zyoon Optimizer", f"Minimised to the tray — {note}")
             except Exception:  # noqa: BLE001
                 pass
             return

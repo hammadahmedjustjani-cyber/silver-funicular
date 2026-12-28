@@ -19,6 +19,7 @@ DEFAULT_SETTINGS = {
     "start_minimized": False,
     "ram_guard": True,             # 3. unlimited smart RAM guard
     "ram_threshold": 88,           # percent
+    "unlimited_boost": False,      # 24/7 booster, never times out
     "ram_interval": 8,             # seconds between probes
     "game_detector": True,         # 4. instant game detector
     "game_auto_boost": True,
