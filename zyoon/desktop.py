@@ -138,8 +138,10 @@ class ZyoonDesktop(tk.Tk):
         self._log_snapshot: list = []
 
         self.title(f"{config.APP_NAME} {config.VERSION}")
-        self.geometry("1240x830")
-        self.minsize(1040, 700)
+        screen_w, screen_h = self.winfo_screenwidth(), self.winfo_screenheight()
+        win_w, win_h = min(1280, max(1000, screen_w - 80)), min(850, max(660, screen_h - 90))
+        self.geometry(f"{win_w}x{win_h}+{max(0, (screen_w - win_w) // 2)}+{max(0, (screen_h - win_h) // 2)}")
+        self.minsize(980, 620)
         self.configure(bg=T["bg"])
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self._set_icon()
@@ -236,7 +238,7 @@ class ZyoonDesktop(tk.Tk):
         nav_host = tk.Frame(side, bg=T["panel"])
         nav_host.pack(fill="both", expand=True, padx=10, pady=(4, 0))
 
-        entries = [("overview", "Overview", "01")]
+        entries = [("overview", "Overview", "•")]
         for sec in config_sections():
             entries.append((sec["id"], sec["title"], f"{sec['num']:02d}"))
         entries += [("games", "Games", "10"), ("install", "Install", "11"),
@@ -790,15 +792,15 @@ class ZyoonDesktop(tk.Tk):
         row.pack(fill="x")
         for key, title in (("cpu", "Processor"), ("ram", "Memory"), ("temp", "Thermals"), ("disk", "Disk")):
             outer, inner = self.w.card(row)
-            outer.pack(side="left", fill="both", expand=True, padx=(0, 10))
+            outer.pack(side="left", fill="both", expand=True, padx=(0, 8))
             self.w.label(inner, title.upper(), font=F_TINY, fg=T["faint"]).pack(anchor="w")
             value = self.w.label(inner, "—", font=F_METRIC, bg=T["card"])
             value.pack(anchor="w", pady=(2, 0))
             sub = self.w.label(inner, "", font=F_TINY, fg=T["dim"], bg=T["card"])
             sub.pack(anchor="w")
-            bar = tk.Canvas(inner, width=190, height=5, bg=T["card"], highlightthickness=0)
+            bar = tk.Canvas(inner, width=150, height=5, bg=T["card"], highlightthickness=0)
             bar.pack(anchor="w", pady=(8, 2))
-            bar.create_rectangle(0, 0, 190, 5, fill=T["panel_hi"], outline="")
+            bar.create_rectangle(0, 0, 150, 5, fill=T["panel_hi"], outline="")
             fill = bar.create_rectangle(0, 0, 2, 5, fill=T["accent"], outline="")
             self._metrics[key] = {"value": value, "sub": sub, "bar": bar, "fill": fill}
 
@@ -1470,9 +1472,12 @@ def screenshot(path: str) -> int:
         print("[skip] screenshots need Windows", flush=True)
         return 0
     app = ZyoonDesktop(start_section="overview", with_tray=False)
-    app.geometry("1400x920+20+20")
     app.update_idletasks()
     app.update()
+    try:  # let the monitor deliver a first real sample
+        app._tick()  # noqa: SLF001
+    except Exception:  # noqa: BLE001
+        pass
     result = {"ok": False}
 
     def grab() -> None:
@@ -1490,7 +1495,7 @@ def screenshot(path: str) -> int:
               flush=True)
         app.after(50, lambda: app.on_close(force=True))
 
-    app.after(1400, grab)
+    app.after(2600, grab)
     app.mainloop()
     return 0 if result["ok"] else 1
 
