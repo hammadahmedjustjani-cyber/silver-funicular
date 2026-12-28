@@ -802,9 +802,9 @@ class ZyoonDesktop(tk.Tk):
             value.pack(anchor="w", pady=(2, 0))
             sub = self.w.label(inner, "", font=F_TINY, fg=T["dim"], bg=T["card"])
             sub.pack(anchor="w")
-            bar = tk.Canvas(inner, width=150, height=5, bg=T["card"], highlightthickness=0)
-            bar.pack(anchor="w", pady=(8, 2))
-            bar.create_rectangle(0, 0, 150, 5, fill=T["panel_hi"], outline="")
+            bar = tk.Canvas(inner, width=60, height=5, bg=T["card"], highlightthickness=0)
+            bar.pack(fill="x", pady=(8, 2))
+            bar.create_rectangle(0, 0, 60, 5, fill=T["panel_hi"], outline="")
             fill = bar.create_rectangle(0, 0, 2, 5, fill=T["accent"], outline="")
             self._metrics[key] = {"value": value, "sub": sub, "bar": bar, "fill": fill}
 
