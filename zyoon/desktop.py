@@ -226,7 +226,7 @@ class ZyoonDesktop(tk.Tk):
         side.pack_propagate(False)
         self.sidebar = side
 
-        brand = tk.Frame(side, bg=T["panel"], height=92)
+        brand = tk.Frame(side, bg=T["panel"], height=84)
         brand.pack(fill="x")
         brand.pack_propagate(False)
         mark = tk.Canvas(brand, width=44, height=44, bg=T["panel"], highlightthickness=0)
@@ -254,7 +254,7 @@ class ZyoonDesktop(tk.Tk):
                             width=3, anchor="w")
             numl.pack(side="left", padx=(8, 0))
             text = tk.Label(row, text=title, font=F_BODY, fg=T["dim"], bg=T["panel"], anchor="w")
-            text.pack(side="left", padx=(2, 8), pady=7)
+            text.pack(side="left", padx=(2, 8), pady=5)
             widgets = (row, accent, numl, text)
             for widget in widgets:
                 widget.bind("<Button-1>", lambda e, s=sid: self.show(s))
@@ -623,7 +623,7 @@ class ZyoonDesktop(tk.Tk):
         if tail:
             entry = tail[0]
             text = entry.get("msg") if isinstance(entry, dict) else str(entry)
-            self.status_right.configure(text=f"v{config.VERSION} · {str(text)[:90]}")
+            self.status_right.configure(text=f"v{config.VERSION} · {str(text)[:56]}")
 
     # ── quick actions ───────────────────────────────────────────────────
     def action_boost(self):
