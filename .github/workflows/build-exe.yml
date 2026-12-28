@@ -405,6 +405,20 @@ jobs:
             Write-Output "::warning title=setup::Inno Setup unavailable — portable exe + --install still work"
           }
 
+      - name: Keep the window picture in the repo (docs/ui-preview.png)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          if (-not (Test-Path "dist\zyoon-ui.png")) { Write-Output "no picture this run"; exit 0 }
+          New-Item -ItemType Directory -Force docs | Out-Null
+          Copy-Item "dist\zyoon-ui.png" "docs\ui-preview.png" -Force
+          git config user.name "Zyoon Builder"
+          git config user.email "builder@zyoon.local"
+          git add docs/ui-preview.png
+          if (-not (git status --porcelain)) { Write-Output "picture unchanged"; exit 0 }
+          git commit -m "docs: refresh the window preview [skip ci]"
+          git push origin "HEAD:${{ github.ref_name }}"
+
       - name: Package sources
         shell: pwsh
         run: |
