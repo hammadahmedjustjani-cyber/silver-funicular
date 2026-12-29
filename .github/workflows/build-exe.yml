@@ -135,40 +135,35 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: |
-          # One process renders the gallery (overview/settings/repair/games) and grabs
-          # each frame with GDI, so a human can see the real layout.
+          # Renders the actual Tk window with GDI so a human can see the layout.
+          # One process per view: a wedged view can only cost its own shot.
           Add-Type -AssemblyName System.Drawing
-          $dir = Join-Path $env:TEMP "zyoon-shots"
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          Remove-Item (Join-Path $dir "*.bmp") -Force -ErrorAction SilentlyContinue
-          $seed = Join-Path $dir "gallery.bmp"
           $trace = Join-Path $env:LOCALAPPDATA "Zyoon\logs\shot-trace.txt"
-          $proc = Start-Process -FilePath "dist\Zyoon-debug.exe" `
-            -ArgumentList @("--ui-screenshot", $seed, "--ui-view", "gallery") `
-            -NoNewWindow -PassThru
-          $waited = 0.0
-          while (-not $proc.HasExited -and $waited -lt 150) {
-            Start-Sleep -Milliseconds 500
-            $waited += 0.5
-          }
-          if (-not $proc.HasExited) {
-            try { $proc.Kill() } catch { }
-            Write-Output "::warning title=shot::gallery took too long, killed"
-          } else {
-            Write-Output "::notice title=shot::gallery exit=$($proc.ExitCode) in ${waited}s"
-          }
-          if (Test-Path $trace) {
-            foreach ($l in (Get-Content $trace | Select-Object -Last 30)) {
-              $clean = ($l -replace "\r?\n", " ").Trim()
-              if ($clean -and $clean.Length -lt 180) { Write-Output "::warning title=trace::$clean" }
-            }
-          }
-          $views = @("overview", "settings", "repair", "games")
           $got = 0
-          foreach ($view in $views) {
-            $bmp = if ($view -eq "overview") { $seed } else { Join-Path $dir "zyoon-$view.bmp" }
+          foreach ($view in @("overview", "settings", "repair", "games")) {
+            $bmp = Join-Path $env:TEMP "zyoon-$view.bmp"
+            if (Test-Path $bmp) { Remove-Item $bmp -Force }
+            Remove-Item $trace -Force -ErrorAction SilentlyContinue
+            $proc = Start-Process -FilePath "dist\Zyoon-debug.exe" `
+              -ArgumentList @("--ui-screenshot", $bmp, "--ui-view", $view) `
+              -NoNewWindow -PassThru
+            $waited = 0.0
+            while (-not $proc.HasExited -and $waited -lt 45) {
+              Start-Sleep -Milliseconds 500
+              $waited += 0.5
+            }
+            if (-not $proc.HasExited) {
+              try { $proc.Kill() } catch { }
+              Write-Output "::warning title=shot::$view took too long, skipped"
+            }
             if (-not (Test-Path $bmp)) {
               Write-Output "::warning title=shot::no screenshot for $view"
+              if (Test-Path $trace) {
+                foreach ($l in (Get-Content $trace | Select-Object -Last 8)) {
+                  $clean = ($l -replace "\r?\n", " ").Trim()
+                  if ($clean) { Write-Output "::warning title=trace::$($clean.Substring(0, [Math]::Min(160, $clean.Length)))" }
+                }
+              }
               continue
             }
             $name = if ($view -eq "overview") { "dist\zyoon-ui.png" } else { "dist\zyoon-ui-$view.png" }
@@ -178,9 +173,9 @@ jobs:
             $img.Dispose()
             $got += 1
           }
-          if ($got -lt 2) {
-            Write-Output "::error title=shot::almost no window screenshots were produced"
-            throw "screenshot gallery failed"
+          if ($got -lt 3) {
+            Write-Output "::error title=shot::too few window screenshots were produced"
+            throw "screenshot capture failed"
           }
 
       - name: Windowed exe writes its report and exits (no console at all)

@@ -2165,106 +2165,59 @@ def _shot_trace(message: str) -> None:
 
 
 def screenshot(path: str, view: str = "overview") -> int:
-    """`Zyoon.exe --ui-screenshot out.bmp [--ui-view name|gallery]`.
-
-    A single process renders one view, or the whole gallery, and grabs the real
-    window with GDI. Everything is capped so CI can never hang on a shot.
-    """
+    """`Zyoon.exe --ui-screenshot out.bmp` — CI uses this to eyeball the real window."""
     if not config.IS_WINDOWS:
         print("[skip] screenshots need Windows", flush=True)
         return 0
     global _SHOT_LOG
     _SHOT_LOG = True
-    trace_file = os.path.join(config.LOG_DIR, "shot-trace.txt")
     try:
-        os.remove(trace_file)
+        os.remove(os.path.join(config.LOG_DIR, "shot-trace.txt"))
     except OSError:
         pass
     _shot_trace(f"start view={view} path={path}")
-
-    dump = None
-    try:
-        import faulthandler
-
-        dump = open(os.path.join(config.LOG_DIR, "hang-dump.txt"), "w", encoding="utf-8")
-        faulthandler.dump_traceback_later(45, file=dump)
-    except Exception:  # noqa: BLE001
-        dump = None
-
-    if view == "gallery":
-        views = ["overview", "settings", "repair", "games"]
-    else:
-        views = [view or "overview"]
-    out_dir = os.path.dirname(os.path.abspath(path)) or "."
-
     try:
         monitor.MONITOR.start()
     except Exception:  # noqa: BLE001
         pass
     try:
-        app = ZyoonDesktop(start_section=views[0], with_tray=False)
+        app = ZyoonDesktop(start_section=view, with_tray=False)
         _shot_trace("window built")
         app.update_idletasks()
         app.update()
-        if len(views) == 1:
-            app.view = views[0]
-            app.render(keep_scroll=False)
+        app.view = view
+        app.render(keep_scroll=False)
         _shot_trace("first render done")
+        app.after(700, app.render)
     except Exception as exc:  # noqa: BLE001
         import traceback
 
         _shot_trace(f"FAILED to build: {type(exc).__name__}: {exc}\n{traceback.format_exc()}")
         return 1
+    result = {"ok": False}
 
-    result = {"ok": False, "done": 0}
-    import ctypes
+    def grab() -> None:
+        import ctypes
 
-    user32 = ctypes.windll.user32
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetParent(app.winfo_id()) or app.winfo_id()
+        rect = (ctypes.c_long * 4)()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        width, height = rect[2] - rect[0], rect[3] - rect[1]
+        if width <= 0 or height <= 0:
+            width, height = app.winfo_width(), app.winfo_height()
+        _shot_trace("capturing")
+        result["ok"] = _capture(hwnd, width, height, path)
+        _shot_trace(f"capture {'ok' if result['ok'] else 'failed'} {width}x{height}")
+        print(f"[{'OK' if result['ok'] else 'FAIL'}] screenshot {width}x{height} -> {path}",
+              flush=True)
+        app.after(50, lambda: app.on_close(force=True))
 
-    def pump(rounds: int = 8) -> None:
-        """Runs the event loop by hand — deterministic, no timer dependency."""
-        for _ in range(rounds):
-            try:
-                app.update_idletasks()
-                app.update()
-            except Exception:  # noqa: BLE001
-                pass
-            time.sleep(0.05)
-
-    for name in views:
-        out = path if len(views) == 1 else os.path.join(out_dir, f"zyoon-{name}.bmp")
-        _shot_trace(f"shot {name} begin")
-        try:
-            app.view = name
-            app.render(keep_scroll=False)
-            pump()
-            _shot_trace(f"shot {name} rendered")
-            hwnd = user32.GetParent(app.winfo_id()) or app.winfo_id()
-            rect = (ctypes.c_long * 4)()
-            user32.GetWindowRect(hwnd, ctypes.byref(rect))
-            width, height = rect[2] - rect[0], rect[3] - rect[1]
-            if width <= 0 or height <= 0:
-                width, height = app.winfo_width(), app.winfo_height()
-            ok = _capture(hwnd, width, height, out)
-            result["ok"] = result["ok"] or ok
-            result["done"] += 1 if ok else 0
-            print(f"[{'OK' if ok else 'FAIL'}] screenshot {name} {width}x{height} -> {out}",
-                  flush=True)
-            _shot_trace(f"shot {name} {'ok' if ok else 'failed'}")
-        except Exception as exc:  # noqa: BLE001
-            import traceback
-
-            _shot_trace(f"shot {name} raised {type(exc).__name__}: {exc}\n{traceback.format_exc()}")
-
-    _shot_trace("all views done")
-    try:
-        app.on_close(force=True)
-    except Exception:  # noqa: BLE001
-        pass
+    app.after(2600, grab)
+    app.after(22000, lambda: app.on_close(force=True))  # watchdog: never hang CI
+    app.mainloop()
+    _shot_trace("mainloop returned")
     code = 0 if result["ok"] else 1
-    try:
-        sys.stdout.flush()
-    except Exception:  # noqa: BLE001
-        pass
     # Hard exit: a background scan must never keep the shot process alive.
+    sys.stdout.flush()
     os._exit(code)
