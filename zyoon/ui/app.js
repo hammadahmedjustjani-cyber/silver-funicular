@@ -278,7 +278,154 @@ function render() {
   viewEl.classList.add('reveal');
   renderRail();
   paintMetrics();
+  startOrb();
   if (S.view === 'cleaner' && !S.cleaner) scanCleaner(true);
+}
+
+/* ── 3D dotted sphere (mirrors the desktop hero) ──────────────────────── */
+const ORB = { dots: [], angle: 0, raf: 0 };
+
+function orbDots() {
+  if (ORB.dots.length) return ORB.dots;
+  const rings = 22;
+  for (let i = 0; i < rings; i += 1) {
+    const lat = -Math.PI / 2 + (Math.PI * (i + 0.5)) / rings;
+    const y = Math.sin(lat);
+    const r = Math.cos(lat);
+    const count = Math.max(4, Math.round(7 * r) + 3);
+    for (let j = 0; j < count; j += 1) {
+      const lon = (2 * Math.PI * j) / count + (i % 2) * 0.5;
+      ORB.dots.push({ x: r * Math.cos(lon), y, z: r * Math.sin(lon) });
+    }
+  }
+  return ORB.dots;
+}
+
+function drawOrb(ctx, w, h) {
+  const m = S.metrics || {};
+  const s = st();
+  const boosting = !!s.unlimited_boost;
+  const cx = w / 2;
+  const cy = h / 2 - 4;
+  const R = Math.min(w, h) * 0.30;
+  const ca = Math.cos(ORB.angle);
+  const sa = Math.sin(ORB.angle);
+  const tilt = 0.44;
+  const ct = Math.cos(tilt);
+  const stl = Math.sin(tilt);
+  ctx.clearRect(0, 0, w, h);
+
+  const halo = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 2.1);
+  halo.addColorStop(0, 'rgba(139,92,246,.20)');
+  halo.addColorStop(0.55, 'rgba(34,211,238,.05)');
+  halo.addColorStop(1, 'rgba(8,8,12,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R * 2.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(139,92,246,.16)';
+  ctx.setLineDash([3, 7]);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, R * 1.55, R * 1.32, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  orbDots().forEach((d) => {
+    const rx = d.x * ca - d.z * sa;
+    const rz = d.x * sa + d.z * ca;
+    const ry = d.y * ct - rz * stl;
+    const rz2 = d.y * stl + rz * ct;
+    const persp = 1 / (1.45 + rz2 * 0.45);
+    const px = cx + rx * R * persp * 1.9;
+    const py = cy + ry * R * persp * 1.9;
+    const depth = (rz2 + 1) / 2;
+    const size = Math.max(0.7, 2.1 * persp * 1.1);
+    ctx.beginPath();
+    ctx.fillStyle = `rgba(${Math.round(120 + 80 * depth)},${Math.round(90 + 40 * depth)},255,${(0.18 + 0.72 * depth).toFixed(3)})`;
+    ctx.arc(px, py, size, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  if (boosting) {
+    const now = performance.now() / 1000;
+    for (let i = 0; i < 30; i += 1) {
+      const ang = (i * 2 * Math.PI) / 30;
+      const inner = R + 14;
+      const len = 5 + 17 * Math.abs(Math.sin(now * 2.4 + i * 0.55));
+      ctx.beginPath();
+      ctx.strokeStyle = i % 2 ? 'rgba(34,211,238,.62)' : 'rgba(139,92,246,.68)';
+      ctx.lineWidth = 2;
+      ctx.moveTo(cx + Math.cos(ang) * inner, cy + Math.sin(ang) * inner);
+      ctx.lineTo(cx + Math.cos(ang) * (inner + len), cy + Math.sin(ang) * (inner + len));
+      ctx.stroke();
+    }
+  }
+
+  const vals = {
+    CPU: `${Math.round(Number(m.cpu) || 0)}%`,
+    RAM: `${Math.round(Number((m.ram || {}).pct) || 0)}%`,
+    GPU: `${Math.round(Number((m.gpu || {}).util) || 0)}%`,
+    PING: `${(Number(m.timer_ms) || 15.6).toFixed(1)}ms`,
+  };
+  ['CPU', 'RAM', 'GPU', 'PING'].forEach((label, i) => {
+    const ang = ORB.angle * 0.55 + (i * Math.PI) / 2;
+    const bx = cx + Math.cos(ang) * (R + 44);
+    const by = cy + Math.sin(ang) * (R + 44) * 0.86;
+    const text = `${label} ${vals[label]}`;
+    ctx.font = '600 10px Inter, "Segoe UI", sans-serif';
+    const tw = ctx.measureText(text).width + 18;
+    ctx.fillStyle = 'rgba(18,18,26,.92)';
+    ctx.strokeStyle = 'rgba(32,32,42,.95)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx - tw / 2, by - 9, tw, 18, 9);
+    else ctx.rect(bx - tw / 2, by - 9, tw, 18);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(180,180,200,.92)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx, by);
+  });
+}
+
+function startOrb() {
+  try {
+    startOrbInner();
+  } catch (err) {
+    console.warn('orb unavailable', err);
+  }
+}
+
+function startOrbInner() {
+  const cv = $('#orb3d');
+  if (!cv) {
+    if (ORB.raf) cancelAnimationFrame(ORB.raf);
+    ORB.raf = 0;
+    return;
+  }
+  if (ORB.raf) cancelAnimationFrame(ORB.raf);
+  const ctx = cv.getContext('2d');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const box = cv.getBoundingClientRect();
+  const w = Math.max(240, Math.round(box.width || 300));
+  const h = Math.max(220, Math.round(box.height || 250));
+  cv.width = w * dpr;
+  cv.height = h * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  let last = 0;
+  const loop = (ts) => {
+    if (!document.body.contains(cv)) return;
+    if (ts - last > 26) {
+      ORB.angle += 0.042;
+      drawOrb(ctx, w, h);
+      last = ts;
+    }
+    ORB.raf = requestAnimationFrame(loop);
+  };
+  drawOrb(ctx, w, h);
+  ORB.raf = requestAnimationFrame(loop);
 }
 
 function nav(view) {
@@ -298,6 +445,8 @@ function viewDashboard() {
   const quick = Object.values(S.flat).filter((f) => f.quick).slice(0, 6);
 
   const statusRows = [
+    ['Unlimited boost', s.unlimited_boost ? 'ACTIVE · 24/7 · no auto-off' : 'Off',
+      s.unlimited_boost ? 'ok' : 'dim'],
     ['Game mode', m.game_mode ? (m.game ? esc(m.game.label || m.game.exe) : 'On') : 'Standby',
       m.game_mode ? 'ok' : 'dim'],
     ['RAM guard', s.ram_guard ? `Armed · trims above ${s.ram_threshold}%` : 'Off', s.ram_guard ? 'ok' : 'dim'],
@@ -328,15 +477,17 @@ function viewDashboard() {
         <span>${icon('eye')} Full action log</span>
       </div>
     </div>
-    <div class="orb-wrap"><div class="orb">
-      <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
-      <div class="spin-ring"></div><div class="spin-ring rev"></div>
-      <div class="core">${icon('bolt')}</div>
-      <div class="node n1">${icon('cpu')}</div>
-      <div class="node n2">${icon('gpu')}</div>
-      <div class="node n3">${icon('temp')}</div>
-      <div class="node n4">${icon('disk')}</div>
-    </div></div>
+    <div class="orb-wrap">
+      <div class="orb-stage">
+        <canvas id="orb3d" class="orb3d"></canvas>
+        <div class="orb-core">${icon('bolt')}</div>
+      </div>
+      <button class="btn btn-lg unlimited ${s.unlimited_boost ? 'on' : ''}"
+              data-act="unlimited">
+        ${icon('bolt')}
+        <span>${s.unlimited_boost ? 'UNLIMITED BOOST ACTIVE · 24/7' : 'ACTIVATE UNLIMITED BOOST'}</span>
+      </button>
+    </div>
   </div>
 
   <div class="grid grid-4 mt-14">
@@ -1291,6 +1442,18 @@ document.addEventListener('click', async (e) => {
       toast(res.ok ? (on ? 'Silent auto-start registered' : 'Auto-start removed') : (res.error || 'Failed'),
         res.ok ? 'ok' : 'error');
       await refreshBoot();
+      break;
+    }
+    case 'unlimited': {
+      try {
+        const res = await api('/api/unlimited', { body: {} });
+        if (res.metrics) S.metrics = res.metrics;
+        if (S.boot && S.boot.state) S.boot.state.settings.unlimited_boost = !!res.unlimited;
+        toast(res.unlimited
+          ? 'Unlimited Boost is on — priority and the 0.5 ms timer stay pinned 24/7'
+          : 'Unlimited Boost is off', res.unlimited ? 'ok' : 'warn');
+        render();
+      } catch (err) { toast(err.message, 'error'); }
       break;
     }
     case 'boost': {

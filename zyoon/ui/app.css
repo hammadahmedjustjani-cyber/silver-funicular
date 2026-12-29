@@ -268,7 +268,44 @@ a { color: var(--accent-2); text-decoration: none; }
 .hero-trust span { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--dim); }
 .hero-trust svg { width: 13px; height: 13px; color: var(--mut); }
 
-.orb-wrap { position: relative; display: grid; place-items: center; min-height: 250px; }
+.orb-wrap { position: relative; display: flex; flex-direction: column; align-items: center;
+  gap: 16px; min-height: 250px; justify-content: center; }
+.orb-stage { position: relative; width: 100%; max-width: 340px; height: 246px; }
+.orb3d { width: 100%; height: 100%; display: block; }
+.orb-core {
+  position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px;
+  border-radius: 50%; display: grid; place-items: center; pointer-events: none;
+  background: radial-gradient(circle at 34% 28%, #a78bfa, #7c3aed 58%, #4c1d95);
+  box-shadow: 0 0 0 1px rgba(167, 139, 250, .45), 0 18px 46px -12px rgba(124, 58, 237, .85),
+    inset 0 1px 1px rgba(255, 255, 255, .35);
+  transition: transform .28s cubic-bezier(.22, 1, .36, 1);
+}
+.orb-core svg { width: 36px; height: 36px; color: #fff; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .45)); }
+.orb-wrap:hover .orb-core { transform: scale(1.05); }
+
+.btn.unlimited {
+  width: 100%; max-width: 340px; justify-content: center; gap: 9px;
+  font-weight: 700; letter-spacing: .045em; font-size: 12px; padding: 13px 16px;
+  color: #fff; border: 1px solid rgba(167, 139, 250, .55);
+  background: linear-gradient(180deg, #8b5cf6, #6d28d9);
+  box-shadow: 0 14px 30px -14px rgba(139, 92, 246, .95), inset 0 1px 0 rgba(255, 255, 255, .22);
+  transition: transform .16s cubic-bezier(.22, 1, .36, 1), box-shadow .2s, filter .2s;
+  animation: unl-pulse 2.8s ease-in-out infinite;
+}
+.btn.unlimited:hover { transform: translateY(-1px); filter: brightness(1.07);
+  box-shadow: 0 18px 38px -14px rgba(139, 92, 246, 1), inset 0 1px 0 rgba(255, 255, 255, .3); }
+.btn.unlimited:active { transform: translateY(0) scale(.995); }
+.btn.unlimited.on {
+  border-color: rgba(61, 220, 151, .55);
+  background: linear-gradient(180deg, #159a68, #0d7a52);
+  box-shadow: 0 14px 30px -14px rgba(61, 220, 151, .8), inset 0 1px 0 rgba(255, 255, 255, .22);
+  animation: none;
+}
+.btn.unlimited svg { width: 15px; height: 15px; }
+@keyframes unl-pulse {
+  0%, 100% { box-shadow: 0 14px 30px -14px rgba(139, 92, 246, .95), inset 0 1px 0 rgba(255, 255, 255, .22); }
+  50% { box-shadow: 0 16px 40px -12px rgba(139, 92, 246, 1), inset 0 1px 0 rgba(255, 255, 255, .3); }
+}
 .orb { position: relative; width: 250px; height: 250px; display: grid; place-items: center; }
 .orb .ring {
   position: absolute; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .075);
@@ -306,7 +343,11 @@ a { color: var(--accent-2); text-decoration: none; }
 .orb .node.n3 { bottom: 10px; left: 50%; margin-left: -13px; animation-delay: -3.1s; }
 .orb .node.n4 { top: 50%; left: 2px; margin-top: -13px; animation-delay: -4.4s; }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
-@media (max-width: 900px) { .hero { grid-template-columns: 1fr; } .orb-wrap { display: none; } }
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; }
+  .orb-stage { display: none; }
+  .orb-wrap { min-height: 0; }
+}
 
 /* ── metric cards ────────────────────────────────────────────────────── */
 .metric { display: flex; flex-direction: column; gap: 10px; }

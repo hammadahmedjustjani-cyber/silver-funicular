@@ -517,6 +517,15 @@ class Handler(BaseHTTPRequestHandler):
             job = tools.run_tool("boost_now")
             return self._json({"ok": True, "job": job.as_dict() if job else None})
 
+        if path == "/api/unlimited":
+            # 24/7 booster: timer + priorities stay pinned until it is switched off.
+            want = body.get("on")
+            if want is None:
+                want = not bool(STORE.settings.get("unlimited_boost"))
+            res = monitor.MONITOR.set_unlimited(bool(want))
+            res["metrics"] = monitor.MONITOR.snapshot()
+            return self._json(res)
+
         if path == "/api/flush-net":
             job = jobs.start("flush_network", "Flush network", lambda j, p: _flush_network(j))
             return self._json({"ok": True, "job": job.as_dict()})
