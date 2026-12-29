@@ -135,46 +135,40 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: |
-          # Renders the actual Tk window with GDI so a human can see the layout.
+          # One process renders the gallery (overview/settings/repair/games) and grabs
+          # each frame with GDI, so a human can see the real layout.
           Add-Type -AssemblyName System.Drawing
-          foreach ($view in @("games", "overview", "settings", "repair")) {
-            $bmp = Join-Path $env:TEMP "zyoon-$view.bmp"
-            if (Test-Path $bmp) { Remove-Item $bmp -Force }
-            $trace = Join-Path $env:LOCALAPPDATA "Zyoon\logs\shot-trace.txt"
-            $proc = Start-Process -FilePath "dist\Zyoon-debug.exe" `
-              -ArgumentList @("--ui-screenshot", $bmp, "--ui-view", $view) `
-              -NoNewWindow -PassThru
-            $waited = 0.0
-            while (-not $proc.HasExited -and $waited -lt 60) {
-              Start-Sleep -Milliseconds 500
-              $waited += 0.5
+          $dir = Join-Path $env:TEMP "zyoon-shots"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Remove-Item (Join-Path $dir "*.bmp") -Force -ErrorAction SilentlyContinue
+          $seed = Join-Path $dir "gallery.bmp"
+          $trace = Join-Path $env:LOCALAPPDATA "Zyoon\logs\shot-trace.txt"
+          $proc = Start-Process -FilePath "dist\Zyoon-debug.exe" `
+            -ArgumentList @("--ui-screenshot", $seed, "--ui-view", "gallery") `
+            -NoNewWindow -PassThru
+          $waited = 0.0
+          while (-not $proc.HasExited -and $waited -lt 150) {
+            Start-Sleep -Milliseconds 500
+            $waited += 0.5
+          }
+          if (-not $proc.HasExited) {
+            try { $proc.Kill() } catch { }
+            Write-Output "::warning title=shot::gallery took too long, killed"
+          } else {
+            Write-Output "::notice title=shot::gallery exit=$($proc.ExitCode) in ${waited}s"
+          }
+          if (Test-Path $trace) {
+            foreach ($l in (Get-Content $trace | Select-Object -Last 30)) {
+              $clean = ($l -replace "\r?\n", " ").Trim()
+              if ($clean -and $clean.Length -lt 180) { Write-Output "::warning title=trace::$clean" }
             }
-            if (-not $proc.HasExited) {
-              try { $proc.Kill() } catch { }
-              Write-Output "::warning title=shot::$view took too long, skipped"
-            } else {
-              Write-Output "::notice title=shot::$view exit=$($proc.ExitCode) in ${waited}s"
-            }
+          }
+          $views = @("overview", "settings", "repair", "games")
+          $got = 0
+          foreach ($view in $views) {
+            $bmp = if ($view -eq "overview") { $seed } else { Join-Path $dir "zyoon-$view.bmp" }
             if (-not (Test-Path $bmp)) {
               Write-Output "::warning title=shot::no screenshot for $view"
-              $dump = Join-Path $env:LOCALAPPDATA "Zyoon\logs\hang-dump.txt"
-              if (Test-Path $dump) {
-                foreach ($l in (Get-Content $dump | Select-Object -First 14)) {
-                  $clean = ($l -replace "\r?\n", " ").Trim()
-                  if ($clean -and $clean.Length -lt 200) { Write-Output "::warning title=main::$clean" }
-                }
-                foreach ($l in (Get-Content $dump | Select-Object -Last 10)) {
-                  $clean = ($l -replace "\r?\n", " ").Trim()
-                  if ($clean -and $clean.Length -lt 200) { Write-Output "::warning title=stack::$clean" }
-                }
-              }
-              if (Test-Path $trace) {
-                $lines = Get-Content $trace | Select-Object -Last 12
-                foreach ($l in $lines) {
-                  $clean = ($l -replace "\r?\n", " ").Trim()
-                  if ($clean) { Write-Output "::warning title=trace::$clean" }
-                }
-              }
               continue
             }
             $name = if ($view -eq "overview") { "dist\zyoon-ui.png" } else { "dist\zyoon-ui-$view.png" }
@@ -182,6 +176,11 @@ jobs:
             $img.Save($name, [System.Drawing.Imaging.ImageFormat]::Png)
             Write-Output "::notice title=shot::$view $($img.Width)x$($img.Height) · $((Get-Item $name).Length) bytes"
             $img.Dispose()
+            $got += 1
+          }
+          if ($got -lt 2) {
+            Write-Output "::error title=shot::almost no window screenshots were produced"
+            throw "screenshot gallery failed"
           }
 
       - name: Windowed exe writes its report and exits (no console at all)
