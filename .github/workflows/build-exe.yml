@@ -137,7 +137,7 @@ jobs:
         run: |
           # Renders the actual Tk window with GDI so a human can see the layout.
           Add-Type -AssemblyName System.Drawing
-          foreach ($view in @("overview", "settings", "repair", "games")) {
+          foreach ($view in @("games", "overview", "settings", "repair")) {
             $bmp = Join-Path $env:TEMP "zyoon-$view.bmp"
             if (Test-Path $bmp) { Remove-Item $bmp -Force }
             $trace = Join-Path $env:LOCALAPPDATA "Zyoon\logs\shot-trace.txt"
@@ -159,7 +159,11 @@ jobs:
               Write-Output "::warning title=shot::no screenshot for $view"
               $dump = Join-Path $env:LOCALAPPDATA "Zyoon\logs\hang-dump.txt"
               if (Test-Path $dump) {
-                foreach ($l in (Get-Content $dump | Select-Object -Last 30)) {
+                foreach ($l in (Get-Content $dump | Select-Object -First 14)) {
+                  $clean = ($l -replace "\r?\n", " ").Trim()
+                  if ($clean -and $clean.Length -lt 200) { Write-Output "::warning title=main::$clean" }
+                }
+                foreach ($l in (Get-Content $dump | Select-Object -Last 10)) {
                   $clean = ($l -replace "\r?\n", " ").Trim()
                   if ($clean -and $clean.Length -lt 200) { Write-Output "::warning title=stack::$clean" }
                 }
