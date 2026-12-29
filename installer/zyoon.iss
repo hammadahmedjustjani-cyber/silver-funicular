@@ -3,7 +3,7 @@
 ; Start-Menu entry, Desktop shortcut and an uninstaller in "Apps & features".
 
 #define AppName        "Zyoon Optimizer"
-#define AppVersion     "4.2.1"
+#define AppVersion     "4.2.2"
 #define AppPublisher   "Zyoon"
 #define AppExe         "Zyoon.exe"
 #define AppId          "{{3F7C2B54-9A61-4C0E-9B2A-6E1D7A4F0C31}"

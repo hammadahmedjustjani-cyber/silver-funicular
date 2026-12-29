@@ -1744,7 +1744,9 @@ class ZyoonDesktop(tk.Tk):
         store.STORE.patch_settings({"unlimited_boost": want})  # instant, cheap
         self._unl_busy = True
         self._draw_top()
-        self.render(keep_scroll=True)  # repaint the button state right away
+        # Hand the click back to the event loop first, then repaint: the window must
+        # never look frozen while a booster switch is being flipped.
+        self.after(30, lambda: self.render(keep_scroll=True))
         self.toast("Unlimited Boost on · 24/7" if want else "Unlimited Boost off",
                    "ok" if want else "warn")
 
