@@ -782,6 +782,7 @@ class ZyoonDesktop(tk.Tk):
     def render(self, keep_scroll: bool = True):
         if not self.alive or self._rendering:
             return
+        _shot_trace(f"render enter {self.view}")
         self._rendering = True
         try:
             try:
@@ -830,6 +831,7 @@ class ZyoonDesktop(tk.Tk):
             self._rendering = False
         self._draw_rail()
         self._draw_top()
+        _shot_trace(f"render leave {self.view}")
 
     def _render_view(self, p: P):
         vid = self.view
@@ -2146,8 +2148,13 @@ def _capture(hwnd: int, width: int, height: int, path: str) -> bool:
     return True
 
 
+_SHOT_LOG = False
+
+
 def _shot_trace(message: str) -> None:
     """Screenshot runs append to a trace file so a hang can be located from CI."""
+    if not _SHOT_LOG:
+        return
     try:
         line = f"{time.strftime('%H:%M:%S')} {message}\n"
         with open(os.path.join(config.LOG_DIR, "shot-trace.txt"), "a", encoding="utf-8") as fh:
@@ -2162,11 +2169,22 @@ def screenshot(path: str, view: str = "overview") -> int:
     if not config.IS_WINDOWS:
         print("[skip] screenshots need Windows", flush=True)
         return 0
+    global _SHOT_LOG
+    _SHOT_LOG = True
     try:
         os.remove(os.path.join(config.LOG_DIR, "shot-trace.txt"))
     except OSError:
         pass
     _shot_trace(f"start view={view} path={path}")
+    # If any callback wedges the main thread, this C-level timer dumps every stack.
+    dump = None
+    try:
+        import faulthandler
+
+        dump = open(os.path.join(config.LOG_DIR, "hang-dump.txt"), "w", encoding="utf-8")
+        faulthandler.dump_traceback_later(20, file=dump)
+    except Exception:  # noqa: BLE001
+        dump = None
     try:
         monitor.MONITOR.start()
     except Exception:  # noqa: BLE001
@@ -2190,6 +2208,7 @@ def screenshot(path: str, view: str = "overview") -> int:
     def grab() -> None:
         import ctypes
 
+        _shot_trace("grab entered")
         user32 = ctypes.windll.user32
         hwnd = user32.GetParent(app.winfo_id()) or app.winfo_id()
         rect = (ctypes.c_long * 4)()
@@ -2204,9 +2223,23 @@ def screenshot(path: str, view: str = "overview") -> int:
               flush=True)
         app.after(50, lambda: app.on_close(force=True))
 
+    def beat(n: int = 0) -> None:
+        _shot_trace(f"tick {n * 500}ms")
+        if n < 8 and app.winfo_exists():
+            app.after(500, lambda: beat(n + 1))
+
+    app.after(100, beat)
     app.after(2600, grab)
     app.after(22000, lambda: app.on_close(force=True))  # watchdog: never hang CI
     app.mainloop()
+    try:
+        import faulthandler
+
+        faulthandler.cancel_dump_traceback_later()
+        if dump is not None:
+            dump.close()
+    except Exception:  # noqa: BLE001
+        pass
     _shot_trace("mainloop returned")
     code = 0 if result["ok"] else 1
     # Hard exit: a background scan must never keep the shot process alive.

@@ -157,6 +157,13 @@ jobs:
             }
             if (-not (Test-Path $bmp)) {
               Write-Output "::warning title=shot::no screenshot for $view"
+              $dump = Join-Path $env:LOCALAPPDATA "Zyoon\logs\hang-dump.txt"
+              if (Test-Path $dump) {
+                foreach ($l in (Get-Content $dump | Select-Object -Last 30)) {
+                  $clean = ($l -replace "\r?\n", " ").Trim()
+                  if ($clean -and $clean.Length -lt 200) { Write-Output "::warning title=stack::$clean" }
+                }
+              }
               if (Test-Path $trace) {
                 $lines = Get-Content $trace | Select-Object -Last 12
                 foreach ($l in $lines) {
