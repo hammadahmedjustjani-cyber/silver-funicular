@@ -2217,24 +2217,28 @@ def screenshot(path: str, view: str = "overview") -> int:
         return 1
 
     result = {"ok": False, "done": 0}
+    import ctypes
 
-    def shoot(index: int = 0) -> None:
-        import ctypes
+    user32 = ctypes.windll.user32
 
-        if index >= len(views):
-            _shot_trace(f"all done ({result['done']}/{len(views)})")
-            app.after(50, lambda: app.on_close(force=True))
-            return
-        name = views[index]
+    def pump(rounds: int = 8) -> None:
+        """Runs the event loop by hand — deterministic, no timer dependency."""
+        for _ in range(rounds):
+            try:
+                app.update_idletasks()
+                app.update()
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(0.05)
+
+    for name in views:
         out = path if len(views) == 1 else os.path.join(out_dir, f"zyoon-{name}.bmp")
         _shot_trace(f"shot {name} begin")
         try:
             app.view = name
             app.render(keep_scroll=False)
-            app.update_idletasks()
-            app.update()
+            pump()
             _shot_trace(f"shot {name} rendered")
-            user32 = ctypes.windll.user32
             hwnd = user32.GetParent(app.winfo_id()) or app.winfo_id()
             rect = (ctypes.c_long * 4)()
             user32.GetWindowRect(hwnd, ctypes.byref(rect))
@@ -2248,22 +2252,13 @@ def screenshot(path: str, view: str = "overview") -> int:
                   flush=True)
             _shot_trace(f"shot {name} {'ok' if ok else 'failed'}")
         except Exception as exc:  # noqa: BLE001
-            _shot_trace(f"shot {name} raised {type(exc).__name__}: {exc}")
-        app.after(400, lambda: shoot(index + 1))
+            import traceback
 
-    app.after(1600, shoot)
-    app.after(120000, lambda: app.on_close(force=True))  # absolute ceiling for CI
-    try:
-        app.mainloop()
-    except Exception as exc:  # noqa: BLE001
-        _shot_trace(f"mainloop raised {type(exc).__name__}: {exc}")
-    _shot_trace("mainloop returned")
-    try:
-        import faulthandler
+            _shot_trace(f"shot {name} raised {type(exc).__name__}: {exc}\n{traceback.format_exc()}")
 
-        faulthandler.cancel_dump_traceback_later()
-        if dump is not None:
-            dump.close()
+    _shot_trace("all views done")
+    try:
+        app.on_close(force=True)
     except Exception:  # noqa: BLE001
         pass
     code = 0 if result["ok"] else 1
