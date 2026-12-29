@@ -140,15 +140,30 @@ jobs:
           foreach ($view in @("overview", "settings", "repair", "games")) {
             $bmp = Join-Path $env:TEMP "zyoon-$view.bmp"
             if (Test-Path $bmp) { Remove-Item $bmp -Force }
+            $trace = Join-Path $env:LOCALAPPDATA "Zyoon\logs\shot-trace.txt"
             $proc = Start-Process -FilePath "dist\Zyoon-debug.exe" `
               -ArgumentList @("--ui-screenshot", $bmp, "--ui-view", $view) `
               -NoNewWindow -PassThru
-            if (-not $proc.WaitForExit(60000)) {
-              $proc.Kill()
+            $waited = 0.0
+            while (-not $proc.HasExited -and $waited -lt 60) {
+              Start-Sleep -Milliseconds 500
+              $waited += 0.5
+            }
+            if (-not $proc.HasExited) {
+              try { $proc.Kill() } catch { }
               Write-Output "::warning title=shot::$view took too long, skipped"
+            } else {
+              Write-Output "::notice title=shot::$view exit=$($proc.ExitCode) in ${waited}s"
             }
             if (-not (Test-Path $bmp)) {
               Write-Output "::warning title=shot::no screenshot for $view"
+              if (Test-Path $trace) {
+                $lines = Get-Content $trace | Select-Object -Last 12
+                foreach ($l in $lines) {
+                  $clean = ($l -replace "\r?\n", " ").Trim()
+                  if ($clean) { Write-Output "::warning title=trace::$clean" }
+                }
+              }
               continue
             }
             $name = if ($view -eq "overview") { "dist\zyoon-ui.png" } else { "dist\zyoon-ui-$view.png" }
