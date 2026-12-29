@@ -31,12 +31,12 @@ Zyoon 4 is a **real desktop window** (tkinter) — it does not open Chrome or Ed
 |---|---|
 | **`Zyoon-Setup.exe`** | Recommended. Standard installer: folder, Desktop shortcut, optional start-with-Windows, uninstaller in *Apps & features*. |
 | `Zyoon.exe` | Portable single file. Inside the app: **Install → Install on this PC**. |
-| `Zyoon-4.2.0-folder.zip` | Portable folder, if antivirus blocks the single exe. |
+| `Zyoon-4.2.1-folder.zip` | Portable folder, if antivirus blocks the single exe. |
 | `Check-Zyoon.bat` | Diagnostic report: put it next to the exe and double-click. |
 
 [Latest release](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/latest) ·
-[`Zyoon-Setup.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v4.2.0/Zyoon-Setup.exe) ·
-[`Zyoon.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v4.2.0/Zyoon.exe)
+[`Zyoon-Setup.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v4.2.1/Zyoon-Setup.exe) ·
+[`Zyoon.exe`](https://github.com/hammadahmedjustjani-cyber/silver-funicular/releases/download/v4.2.1/Zyoon.exe)
 
 1. `Zyoon-Setup.exe` chalayein → *Next* → *Install* (per-user install, admin ki zaroorat nahi).
 2. Desktop ya Start Menu se **Zyoon Optimizer** kholein — window foran khulti hai.
@@ -133,7 +133,7 @@ Top bar: `Ctrl+K` search (76 features ke andar), boost button, **hide to tray**,
 | 9 | Tray quick menu | Native `Shell_NotifyIcon` + `TrackPopupMenu` (Boost, Game mode, **Unlimited Boost · 24/7**, Flush, Pause, Exit) |
 | 10 | **Unlimited Boost · 24/7** | One switch pins the 0.5 ms timer + HIGH priority every 5 s and sweeps standby RAM every 25 s — no timeout, no auto shut-off, keeps running after the window is closed |
 
-**Interface (4.2.0)** — obsidian / carbon-glass theme: `#08080c` base, radial ambient glow, film grain,
+**Interface (4.2.1)** — obsidian / carbon-glass theme: `#08080c` base, radial ambient glow, film grain,
 hairline borders, drop-shadowed SVG icons, 3D dotted telemetry sphere with CPU/RAM/GPU/PING orbit badges,
 equalizer rays while boosting, and a big **ACTIVATE UNLIMITED BOOST** button under the hero.
 

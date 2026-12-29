@@ -403,14 +403,20 @@ class Monitor:
     def unlimited(self) -> bool:
         return bool(STORE.settings.get("unlimited_boost"))
 
-    def set_unlimited(self, on: bool) -> dict:
-        """Arms or disarms the 24/7 booster. There is no timer and no auto-off."""
+    def set_unlimited(self, on: bool, sweep: bool = True) -> dict:
+        """Arms or disarms the 24/7 booster. There is no timer and no auto-off.
+
+        `sweep=False` arms it instantly (timer + priority) and lets the daemon thread
+        do the memory sweep on its own 25 s cadence — the UI never waits for it.
+        """
         on = bool(on)
         STORE.patch_settings({"unlimited_boost": on})
         if on:
             self.unlimited_since = self.unlimited_since or time.time()
             winapi.TIMER.lock(0.5)
-            self._unlimited_tick(force=True)
+            self._unl_prio = 0.0            # priorities apply on this first pass
+            self._unl_sweep = time.time()   # first memory sweep 25 s later
+            self._unlimited_tick(force=sweep)
             logbus.ok("Unlimited Boost armed · timer 0.5 ms, RAM + priority management, 24/7", "boost")
             self.event("Unlimited Boost ON · runs until you switch it off", "ok")
         else:

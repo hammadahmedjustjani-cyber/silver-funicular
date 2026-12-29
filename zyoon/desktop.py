@@ -806,9 +806,14 @@ class ZyoonDesktop(tk.Tk):
                 self.cv.addtag_withtag("content", item)
             self._paint_backdrop(p, width, p.y + 70)
             self.cv.configure(scrollregion=(0, 0, width, p.y + 70))
+            self._last_auto_render = time.time()
             self._animate_rise()
             self._sphere_gen = getattr(self, "_sphere_gen", 0) + 1
-            if self._sphere and self.view == "overview":
+            reduced = bool((self._ui().get("ui") or {}).get("reduced_motion"))
+            if self._sphere and self.view == "overview" and reduced:
+                gen = self._sphere_gen
+                self.after(120, lambda: self._sphere_tick(gen, once=True))
+            elif self._sphere and self.view == "overview":
                 gen = self._sphere_gen
                 self.after(150, lambda: self._sphere_tick(gen))
             try:
@@ -856,19 +861,19 @@ class ZyoonDesktop(tk.Tk):
     def _paint_backdrop(self, p: P, width: float, height: float):
         c = p.c
         c.create_rectangle(0, 0, width, height, fill=T["bg"], outline="", tags=("backdrop",))
-        for i in range(16, 0, -1):  # violet ambient light, top-right
+        for i in range(11, 0, -1):  # violet ambient light, top-right
             r = i * 74
             c.create_oval(width - 300 - r, -150 - r, width - 300 + r, -150 + r,
-                          fill=mix(T["bg"], T["accent"], 0.005 + 0.055 * (1 - i / 16) ** 2),
+                          fill=mix(T["bg"], T["accent"], 0.006 + 0.06 * (1 - i / 11) ** 2),
                           outline="", tags=("backdrop",))
-        for i in range(11, 0, -1):  # cyan ambient light, mid-left
+        for i in range(7, 0, -1):  # cyan ambient light, mid-left
             r = i * 66
             c.create_oval(150 - r, 560 - r, 150 + r, 560 + r,
-                          fill=mix(T["bg"], T["accent2"], 0.003 + 0.03 * (1 - i / 11) ** 2),
+                          fill=mix(T["bg"], T["accent2"], 0.004 + 0.034 * (1 - i / 7) ** 2),
                           outline="", tags=("backdrop",))
         rnd = random.Random(20261228)
-        span = int(min(height, 3200))
-        count = min(880, max(260, int(width * span / 3600)))
+        span = int(min(height, 1500))
+        count = min(420, max(200, int(width * span / 5200)))
         for _ in range(count):
             gx, gy = rnd.randrange(0, int(width)), rnd.randrange(0, max(2, span))
             tone = rnd.random()
@@ -922,22 +927,24 @@ class ZyoonDesktop(tk.Tk):
         core = c.create_oval(cx - radius * .36, cy - radius * .36, cx + radius * .36,
                              cy + radius * .36, fill=mix(T["accent"], T["card"], 0.22),
                              outline=mix(T["violet_tx"], T["card"], 0.4))
-        return {"dots": dots, "eq": eq, "badges": badges, "core": core,
+        palette = [mix(mix(T["bg"], T["accent"], 0.18), lighten(T["accent"], .45), i / 7.0)
+                   for i in range(8)]
+        return {"dots": dots, "eq": eq, "badges": badges, "core": core, "palette": palette,
                 "cx": cx, "cy": cy, "r": radius, "a": 0.0, "frame": 0}
 
-    def _sphere_tick(self, gen: int):
+    def _sphere_tick(self, gen: int, once: bool = False):
         sp = getattr(self, "_sphere", None)
         if not self.alive or not sp or gen != getattr(self, "_sphere_gen", 0):
             return
         c = self.cv
-        sp["a"] += 0.042  # 1.5x speed
+        sp["a"] += 0.050  # 1.5x speed
         sp["frame"] += 1
         frame = sp["frame"]
         ca, sa = math.cos(sp["a"]), math.sin(sp["a"])
         tilt = 0.44
         ct, st = math.cos(tilt), math.sin(tilt)
         R, cx, cy = sp["r"], sp["cx"], sp["cy"]
-        recolor = frame % 2 == 0
+        recolor = frame % 3 == 0
         try:
             for x, y, z, item in sp["dots"]:
                 rx = x * ca - z * sa
@@ -949,9 +956,8 @@ class ZyoonDesktop(tk.Tk):
                 size = max(0.8, 2.0 * persp * 1.15)
                 c.coords(item, px - size, py - size, px + size, py + size)
                 if recolor:
-                    depth = (rz2 + 1) / 2
-                    c.itemconfigure(item, fill=mix(mix(T["bg"], T["accent"], 0.18),
-                                                   lighten(T["accent"], .45), depth))
+                    idx = int(((rz2 + 1) / 2) * 7)
+                    c.itemconfigure(item, fill=sp["palette"][idx if idx < 8 else 7])
             boosting = bool(self._ui().get("unlimited_boost")) or bool(self._job_title)
             now = time.time()
             rays = sp["eq"]
@@ -988,7 +994,8 @@ class ZyoonDesktop(tk.Tk):
                 c.coords(sp["core"], cx - R * .36, cy - R * .36, cx + R * .36, cy + R * .36)
         except tk.TclError:
             return
-        self.after(42, lambda: self._sphere_tick(gen))
+        if not once:
+            self.after(50, lambda: self._sphere_tick(gen))
 
     # ── shared pieces ───────────────────────────────────────────────────
     def _section_label(self, p: P, text: str):
@@ -1681,6 +1688,7 @@ class ZyoonDesktop(tk.Tk):
     def _pump(self):
         if not self.alive:
             return
+        repaint = False
         try:
             while True:
                 item = self.events.get_nowait()
@@ -1691,15 +1699,18 @@ class ZyoonDesktop(tk.Tk):
                     ok = bool(result.get("ok", True))
                     msg = result.get("message") or result.get("error") or ("Done" if ok else "Failed")
                     self.toast(f"{title} — {str(msg)[:90]}", "ok" if ok else "bad")
-                    self.render()
+                    repaint = True
                 elif kind == "tray":
                     self._on_tray(item[1])
                 elif kind == "rerender":
-                    self.render()
+                    repaint = True
         except queue.Empty:
             pass
         except Exception:  # noqa: BLE001
             pass
+        if repaint:
+            self._last_auto_render = time.time()
+            self.render()
         self.after(180, self._pump)
 
     def _on_tray(self, action: str):
@@ -1725,8 +1736,25 @@ class ZyoonDesktop(tk.Tk):
 
     def toggle_unlimited(self):
         """Arms / disarms the 24/7 booster. There is no timer and no auto-off."""
+        now = time.time()
+        if getattr(self, "_unl_busy", False) or now - getattr(self, "_unl_click", 0.0) < 0.7:
+            return  # a click while the switch is in flight must never stack sweeps
+        self._unl_click = now
         want = not bool(self._ui().get("unlimited_boost"))
-        self.run_task("Unlimited Boost", lambda: monitor.MONITOR.set_unlimited(want))
+        store.STORE.patch_settings({"unlimited_boost": want})  # instant, cheap
+        self._unl_busy = True
+        self._draw_top()
+        self.render(keep_scroll=True)  # repaint the button state right away
+        self.toast("Unlimited Boost on · 24/7" if want else "Unlimited Boost off",
+                   "ok" if want else "warn")
+
+        def work():
+            try:
+                return monitor.MONITOR.set_unlimited(want, sweep=False)
+            finally:
+                self._unl_busy = False
+
+        threading.Thread(target=work, name="zyoon-unlimited", daemon=True).start()
 
     def action_boost(self):
         self.run_task("Boost", lambda: monitor.MONITOR.boost_now())
@@ -1974,9 +2002,11 @@ class ZyoonDesktop(tk.Tk):
             cursor = logbus.cursor()
         except Exception:  # noqa: BLE001
             cursor = 0
+        # Live numbers and the log cursor change constantly: they must not rebuild the
+        # page (that is what made the window feel frozen when a booster was switched on).
         return hash((tuple(sorted((str(k), str(v)) for k, v in s.items())), len(self._applied()),
-                     m.get("game_mode"), m.get("timer_locked"), m.get("paused"),
-                     m.get("throttled"), cursor, self.view))
+                     m.get("game_mode"), m.get("paused"), self.view,
+                     len(logbus.since(cursor - 6, 6))))
 
     def _tick(self):
         if not self.alive:
@@ -1985,14 +2015,19 @@ class ZyoonDesktop(tk.Tk):
             self.snap = self._snapshot()
             self._update_metrics()
             sig = self._signature()
-            if sig != self._sig:
+            now = time.time()
+            if sig != self._sig and now - getattr(self, "_last_auto_render", 0.0) >= 4.0:
                 self._sig = sig
+                self._last_auto_render = now
                 self.render()
+            elif sig != self._sig:
+                self._sig = sig  # remember it; the next idle tick will repaint
+                self._draw_top()
             else:
                 self._draw_top()
         except Exception:  # noqa: BLE001
             pass
-        self.after(1300, self._tick)
+        self.after(1500, self._tick)
 
     def on_close(self, force: bool = False):
         if self._closed:

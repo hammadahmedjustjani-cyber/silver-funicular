@@ -230,7 +230,7 @@ jobs:
             --collect-all tkinter `
             app.py
           Copy-Item "Check Zyoon.bat" "dist_folder\Zyoon\" -Force
-          Compress-Archive -Path "dist_folder\Zyoon" -DestinationPath "dist\Zyoon-4.2.0-folder.zip" -Force
+          Compress-Archive -Path "dist_folder\Zyoon" -DestinationPath "dist\Zyoon-4.2.1-folder.zip" -Force
 
       - name: Prove the folder build starts
         shell: pwsh
@@ -411,8 +411,8 @@ jobs:
         timeout-minutes: 15
         run: |
           Compress-Archive -Path "dist\Zyoon.exe", "dist\Zyoon-debug.exe", "Check Zyoon.bat", "README.md" `
-            -DestinationPath "dist\Zyoon-4.2.0-portable.zip" -Force
-          Write-Output "::notice title=portable::$(Get-Item 'dist\Zyoon-4.2.0-portable.zip' | Select-Object -ExpandProperty Length) bytes"
+            -DestinationPath "dist\Zyoon-4.2.1-portable.zip" -Force
+          Write-Output "::notice title=portable::$(Get-Item 'dist\Zyoon-4.2.1-portable.zip' | Select-Object -ExpandProperty Length) bytes"
 
           # A classic Setup.exe (wizard, Start Menu, Desktop shortcut, uninstaller).
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
@@ -460,7 +460,7 @@ jobs:
         run: |
           Compress-Archive -Path app.py, zyoon, installer, README.md, requirements.txt, "Start Zyoon.bat", "Check Zyoon.bat", `
             "Start Zyoon (debug console).bat", "Register autostart.bat", "Build EXE.bat", docs `
-            -DestinationPath dist/Zyoon-4.2.0-source.zip -Force
+            -DestinationPath dist/Zyoon-4.2.1-source.zip -Force
           Copy-Item "Check Zyoon.bat" "dist\Check-Zyoon.bat" -Force
 
       - name: Upload build artifacts
@@ -470,9 +470,9 @@ jobs:
           path: |
             dist/Zyoon.exe
             dist/Zyoon-debug.exe
-            dist/Zyoon-4.2.0-folder.zip
-            dist/Zyoon-4.2.0-portable.zip
-            dist/Zyoon-4.2.0-source.zip
+            dist/Zyoon-4.2.1-folder.zip
+            dist/Zyoon-4.2.1-portable.zip
+            dist/Zyoon-4.2.1-source.zip
             dist/Zyoon-Setup.exe
             dist/Check-Zyoon.bat
             dist/zyoon-ui.png
@@ -482,19 +482,19 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.2.0
-          name: Zyoon Optimizer 4.2.0 (Windows x64)
+          tag_name: v4.2.1
+          name: Zyoon Optimizer 4.2.1 (Windows x64)
           files: |
             dist/Zyoon.exe
             dist/Zyoon-debug.exe
             dist/Zyoon-Setup.exe
-            dist/Zyoon-4.2.0-folder.zip
-            dist/Zyoon-4.2.0-portable.zip
-            dist/Zyoon-4.2.0-source.zip
+            dist/Zyoon-4.2.1-folder.zip
+            dist/Zyoon-4.2.1-portable.zip
+            dist/Zyoon-4.2.1-source.zip
             dist/Check-Zyoon.bat
           fail_on_unmatched_files: false
           body: |
-            **Zyoon Optimizer 4.2.0** — a real Windows desktop app (no browser), 76 tweaks in 9 sections.
+            **Zyoon Optimizer 4.2.1** — a real Windows desktop app (no browser), 76 tweaks in 9 sections.
 
             This version is a rewrite of the launcher: Zyoon now opens its **own native window**
             (tkinter), not a Chrome/Edge tab, and it ships with a **standard Windows installer**.
@@ -504,10 +504,10 @@ jobs:
             | `Zyoon-Setup.exe` | **Recommended.** Normal installer wizard: choose folder, Desktop shortcut, optional start-with-Windows, appears in *Apps & features* with an uninstaller. |
             | `Zyoon.exe` | Portable single file. Double-click → UAC **Yes** → the app window opens. Inside the app: **Install → "Install on this PC"** for shortcuts + uninstall entry. |
             | `Zyoon-debug.exe` | Console build for troubleshooting (prints every error). |
-            | `Zyoon-4.2.0-folder.zip` | Portable folder (already unpacked) — use it if antivirus blocks the single exe. |
-            | `Zyoon-4.2.0-portable.zip` | Both exes + the report tool, ready to carry on a USB stick. |
+            | `Zyoon-4.2.1-folder.zip` | Portable folder (already unpacked) — use it if antivirus blocks the single exe. |
+            | `Zyoon-4.2.1-portable.zip` | Both exes + the report tool, ready to carry on a USB stick. |
             | `Check-Zyoon.bat` | Drop it next to the exe, double-click, send the Notepad report it opens. |
-            | `Zyoon-4.2.0-source.zip` | Full Python source including `installer/zyoon.iss`. |
+            | `Zyoon-4.2.1-source.zip` | Full Python source including `installer/zyoon.iss`. |
 
             **Install**
             1. Download `Zyoon-Setup.exe` → run it → *Next* → *Install* (no admin needed; per-user install).

@@ -327,6 +327,8 @@ def empty_working_set_all() -> dict:
                     processed += 1
             finally:
                 k32.CloseHandle(h)
+            if processed % 24 == 0:
+                time.sleep(0)  # hand the GIL back so the window keeps painting
     except Exception as exc:  # pragma: no cover
         logbus.warn(f"Working set trim failed: {exc}", "ram")
     return {"trimmed": processed, "simulated": False}
